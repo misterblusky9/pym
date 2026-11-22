@@ -1,11 +1,11 @@
 {
   "required": true,
   "minVersion": "0.8",
-  "package": "com.misterblusky9.pym.internal.compat.tracks.mixin",
+  "package": "com.misterblusky9.pym.internal.compat.create_connected.mixin",
   "plugin": "com.misterblusky9.pym.internal.compat.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "TrackForceScaleMixin"
+    "HostedWildcardLinkRangeMixin"
   ],
   "injectors": {
     "defaultRequire": 0
