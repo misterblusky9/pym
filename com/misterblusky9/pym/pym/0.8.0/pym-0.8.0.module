@@ -28,10 +28,10 @@
           "name": "pym-0.8.0.jar",
           "url": "pym-0.8.0.jar",
           "size": 1283807,
-          "sha512": "35cfec3a9e7ae6014af8d16e2db24a54165ac4c075ac91910b0b1e980a3d871de80308f9df7e8691a3d14fed1003ac05488689df6fd1c062d0564c02568db159",
-          "sha256": "28ccf74b17484bea58d14c796e55c30c19c5d731a7d97fd7794bcf795a6258d7",
-          "sha1": "12343de0e4ae29c8e952104481babe7c1cfc7d6b",
-          "md5": "e0848bda3aa5b3a111efda3fe0ace666"
+          "sha512": "8890c0ecffc42a43793cfd1000d972811918605556bd0aa7a0eeb7127458984ed6316623caefb50f9b507f90d7fd5307cd7767e391c865409cd8b449a294b3c4",
+          "sha256": "eb9f5ed52b5dd88887cb667228fe06a2e9e1071145577c75f791ad297583e349",
+          "sha1": "2bec648af93bb26af1bde8a3717ba8d892a3b8e2",
+          "md5": "9e9a09daecef61d2d374319c983c743f"
         }
       ]
     },
@@ -65,10 +65,10 @@
           "name": "pym-0.8.0.jar",
           "url": "pym-0.8.0.jar",
           "size": 1283807,
-          "sha512": "35cfec3a9e7ae6014af8d16e2db24a54165ac4c075ac91910b0b1e980a3d871de80308f9df7e8691a3d14fed1003ac05488689df6fd1c062d0564c02568db159",
-          "sha256": "28ccf74b17484bea58d14c796e55c30c19c5d731a7d97fd7794bcf795a6258d7",
-          "sha1": "12343de0e4ae29c8e952104481babe7c1cfc7d6b",
-          "md5": "e0848bda3aa5b3a111efda3fe0ace666"
+          "sha512": "8890c0ecffc42a43793cfd1000d972811918605556bd0aa7a0eeb7127458984ed6316623caefb50f9b507f90d7fd5307cd7767e391c865409cd8b449a294b3c4",
+          "sha256": "eb9f5ed52b5dd88887cb667228fe06a2e9e1071145577c75f791ad297583e349",
+          "sha1": "2bec648af93bb26af1bde8a3717ba8d892a3b8e2",
+          "md5": "9e9a09daecef61d2d374319c983c743f"
         }
       ]
     }
