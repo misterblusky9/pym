@@ -2,6 +2,7 @@ package com.misterblusky9.pym.api;
 
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
@@ -9,6 +10,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -93,6 +95,32 @@ public final class Plots {
             shifted++;
         }
         return shifted;
+    }
+
+    public static boolean localise(Vector3d point, SubLevel subLevel) {
+        SubLevelContainer container = SubLevelContainer.getContainer(subLevel.getLevel());
+        if (container == null) return false;
+        BlockPos centre = subLevel.getPlot().getCenterBlock();
+        return localise(point, centre.getX(), centre.getZ(), 1 << (container.getLogPlotSize() + 4));
+    }
+
+    public static boolean localise(Vector3d point, ServerLevel level, CompoundTag plot) {
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !plot.contains("plot_x", Tag.TAG_ANY_NUMERIC)
+                || !plot.contains("plot_z", Tag.TAG_ANY_NUMERIC)) return false;
+        int size = 1 << (container.getLogPlotSize() + 4);
+        return localise(point, (container.getOrigin().x + plot.getInt("plot_x")) * size + size / 2,
+                (container.getOrigin().y + plot.getInt("plot_z")) * size + size / 2, size);
+    }
+
+    private static boolean localise(Vector3d point, int centreX, int centreZ, int size) {
+        if (!Double.isFinite(point.x) || !Double.isFinite(point.z)) return false;
+        double minX = (double) Math.floorDiv(centreX, size) * size;
+        double minZ = (double) Math.floorDiv(centreZ, size) * size;
+        if (point.x >= minX && point.x < minX + size && point.z >= minZ && point.z < minZ + size) return false;
+        point.x = minX + point.x - Math.floor(point.x / size) * size;
+        point.z = minZ + point.z - Math.floor(point.z / size) * size;
+        return true;
     }
 
     public static @Nullable Vec3i move(CompoundTag plot, ServerLevel from, ServerLevel to) {

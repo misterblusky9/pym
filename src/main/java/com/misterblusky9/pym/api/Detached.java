@@ -184,7 +184,9 @@ public final class Detached {
         for (ServerSubLevel above = parent; above != null; above = parent(above)) {
             if (above == child) return false;
         }
-        LINKS.put(child, new Link(parent, new Pose3d(relative)));
+        Pose3d link = new Pose3d(relative);
+        Plots.localise(link.rotationPoint(), child);
+        LINKS.put(child, new Link(parent, link));
         return true;
     }
 
