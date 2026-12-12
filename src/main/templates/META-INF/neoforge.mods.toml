@@ -69,6 +69,9 @@ config="pym.pehkui.mixins.json"
 [[mixins]]
 config="pym.ponder.mixins.json"
 
+[[mixins]]
+config="pym.sable_player_ragdoll.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"
@@ -206,5 +209,12 @@ side="BOTH"
 modId="sable_schematic_api"
 type="optional"
 versionRange="[1.0.1,2)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="voicechat"
+type="optional"
+versionRange="*"
 ordering="AFTER"
 side="BOTH"

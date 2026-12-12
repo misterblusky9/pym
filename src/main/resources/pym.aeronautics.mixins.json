@@ -4,6 +4,9 @@
   "package": "com.misterblusky9.pym.internal.compat.aeronautics.mixin",
   "plugin": "com.misterblusky9.pym.internal.compat.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PropellerWindScaleMixin"
+  ],
   "client": [
     "BalloonEffectScaleMixin"
   ],

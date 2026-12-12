@@ -1,10 +1,14 @@
 package com.misterblusky9.pym.api;
 
 import com.misterblusky9.pym.internal.physics.ConstraintRefresh;
+import com.misterblusky9.pym.internal.physics.InternalForceScaleContext;
 import com.misterblusky9.pym.internal.physics.RapierBridge;
+import com.misterblusky9.pym.internal.physics.ScaleFrame;
+import com.misterblusky9.pym.internal.physics.ScaledImpulseLimits;
 import com.misterblusky9.pym.internal.scale.ScaleState;
 import com.mojang.logging.LogUtils;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
+import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.Pose3d;
@@ -19,6 +23,8 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3d;
+import org.joml.Matrix3dc;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
@@ -27,6 +33,8 @@ import org.joml.Vector3dc;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -49,27 +57,54 @@ public final class Hosted {
     private static final Map<ServerSubLevel, ServerSubLevel> MEMBERS = new IdentityHashMap<>();
     private static final Map<ServerSubLevel, Pose3d> PRESENTED = new IdentityHashMap<>();
     private static final Map<ServerSubLevel, Pose3d> PHYSICAL = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Motion> MOTION = new IdentityHashMap<>();
+    private static final Set<ServerSubLevel> MOVED = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Map<ServerSubLevel, Vector3d> LOAD = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Vector3d> PUSH = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Vector3d> TWIST_LOAD = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Vector3d> TWIST = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Moments> AIR_MOMENTS = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Moments> AERO_MOMENTS = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, List<Staged>> STAGED = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Map<Object, Thrust>> FLOW = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Map<Object, Thrust>> THRUST = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Aero> AIR = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Aero> AERO = new IdentityHashMap<>();
+    private static boolean atSite;
     private static Predicate<ServerSubLevel> tangible = root -> false;
     private static Predicate<ServerSubLevel> editable = root -> false;
     private static BiPredicate<SubLevel, Entity> wornBy = (subLevel, entity) -> false;
-    private static Function<ServerPlayer, ServerSubLevel> worn = player -> null;
+    private static Function<ServerPlayer, List<ServerSubLevel>> worn = player -> List.of();
     private static BiConsumer<ServerSubLevel, ServerSubLevel> replaced = (before, after) -> {};
     private static Predicate<ServerSubLevel> prepare = hat -> true;
     private static final Map<ServerSubLevel, Set<ServerSubLevel>> RIDERS = new IdentityHashMap<>();
     private static final Map<ServerSubLevel, Long> PINS = new IdentityHashMap<>();
+    private static final Map<ServerSubLevel, Anchor> ANCHORS = new IdentityHashMap<>();
     private static final Set<ServerSubLevel> GHOSTS = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<UUID> BROKEN = new HashSet<>();
 
-    public static void wearables(Function<ServerPlayer, ServerSubLevel> resolver,
+    public static void wearables(Function<ServerPlayer, List<ServerSubLevel>> resolver,
                                  BiConsumer<ServerSubLevel, ServerSubLevel> onReplaced,
                                  Predicate<ServerSubLevel> beforeHost) {
-        Function<ServerPlayer, ServerSubLevel> before = worn;
+        Function<ServerPlayer, List<ServerSubLevel>> before = worn;
         worn = player -> {
-            ServerSubLevel found = before.apply(player);
-            return found != null ? found : resolver.apply(player);
+            List<ServerSubLevel> found = before.apply(player);
+            List<ServerSubLevel> more = resolved(((Function<ServerPlayer, ?>) resolver).apply(player));
+            if (found.isEmpty()) return more;
+            if (more.isEmpty()) return found;
+            List<ServerSubLevel> all = new ArrayList<>(found);
+            all.addAll(more);
+            return all;
         };
         replaced = replaced.andThen(onReplaced);
         prepare = prepare.and(beforeHost);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ServerSubLevel> resolved(@Nullable Object result) {
+        if (result instanceof ServerSubLevel single) return List.of(single);
+        if (result instanceof List<?> list) return (List<ServerSubLevel>) list;
+        return List.of();
     }
 
     public static void tangible(Predicate<ServerSubLevel> rule) {
@@ -98,7 +133,7 @@ public final class Hosted {
         return wornBy.test(subLevel, entity);
     }
 
-    public static @Nullable ServerSubLevel worn(ServerPlayer player) {
+    public static List<ServerSubLevel> worn(ServerPlayer player) {
         return worn.apply(player);
     }
 
@@ -138,7 +173,10 @@ public final class Hosted {
 
     public static void present(ServerSubLevel root, Pose3dc pose) {
         if (!ROOTS.containsKey(root)) return;
+        Pose3d before = presented(root);
         PRESENTED.put(root, new Pose3d(pose));
+        if (before != null) MOTION.put(root, Motion.between(before, presented(root)));
+        MOVED.add(root);
         show(root);
         for (Map.Entry<ServerSubLevel, ServerSubLevel> member : MEMBERS.entrySet()) {
             if (member.getValue() == root) show(member.getKey());
@@ -182,7 +220,258 @@ public final class Hosted {
         return physical;
     }
 
+    public static boolean isPresented(@Nullable SubLevel subLevel) {
+        ServerSubLevel root = rootOf(subLevel);
+        return root != null && PRESENTED.containsKey(root);
+    }
+
+    public static Vector3d shownLinearVelocity(ServerSubLevel subLevel, Vector3d physical) {
+        Quaterniond frame = frameRotation(subLevel);
+        if (frame == null) return physical;
+        frame.transform(physical).mul(frameScale(subLevel));
+        ServerSubLevel root = rootOf(subLevel);
+        Motion motion = MOTION.get(root);
+        if (motion == null) return physical;
+        Vector3d arm = new Vector3d(subLevel.logicalPose().position()).sub(root.logicalPose().position());
+        return physical.add(motion.linear()).add(motion.angular().cross(arm, arm));
+    }
+
+    public static Vector3d shownAngularVelocity(ServerSubLevel subLevel, Vector3d physical) {
+        Quaterniond frame = frameRotation(subLevel);
+        if (frame == null) return physical;
+        frame.transform(physical);
+        Motion motion = MOTION.get(rootOf(subLevel));
+        return motion == null ? physical : physical.add(motion.angular());
+    }
+
+    public static void pushed(PhysicsPipelineBody body, double px, double py, double pz, double x, double y, double z,
+                              double tx, double ty, double tz) {
+        if (!(body instanceof ServerSubLevel subLevel)) return;
+        ServerSubLevel root = rootOf(subLevel);
+        if (root == null) return;
+        Pose3d pose = physical(subLevel);
+        Vector3d impulse = pose.orientation().transform(new Vector3d(x, y, z));
+        LOAD.computeIfAbsent(root, ignored -> new Vector3d()).add(impulse);
+        Vector3dc centre = subLevel.getMassTracker() == null ? null : subLevel.getMassTracker().getCenterOfMass();
+        if (centre == null) return;
+        Vector3d point = physicalPoint(subLevel, pose, new Vector3d(centre).add(px, py, pz));
+        Vector3d twist = point.cross(impulse).add(pose.orientation().transform(new Vector3d(tx, ty, tz)));
+        if (twist.isFinite()) TWIST_LOAD.computeIfAbsent(root, ignored -> new Vector3d()).add(twist);
+    }
+
+    private static Vector3d physicalPoint(ServerSubLevel subLevel, Pose3dc pose, Vector3d plot) {
+        double scale = ScaleState.getServerScale(subLevel);
+        if (!Double.isFinite(scale) || scale <= 0.0D) scale = 1.0D;
+        return pose.orientation().transform(plot.sub(pose.rotationPoint()).mul(scale)).add(pose.position());
+    }
+
+    public static void propelled(ServerSubLevel subLevel, Object propeller, Vector3dc position, Vector3dc applied,
+                                 Vector3dc full, Vector3dc airflowDirection, double airflow) {
+        if (rootOf(subLevel) == null) return;
+        STAGED.computeIfAbsent(subLevel, ignored -> new ArrayList<>())
+                .add(new Staged(propeller, new Vector3d(position), new Vector3d(applied), new Vector3d(full),
+                        new Vector3d(airflowDirection), airflow));
+    }
+
+    public static void queued(ServerSubLevel subLevel) {
+        List<Staged> staged = STAGED.remove(subLevel);
+        ServerSubLevel root = rootOf(subLevel);
+        if (staged == null || root == null) return;
+        double[] factors = InternalForceScaleContext.queuedFactors(subLevel);
+        double factor = factors[0];
+        Pose3d pose = physical(subLevel);
+        Quaterniondc orientation = pose.orientation();
+        Vector3dc centre = subLevel.getMassTracker() == null ? null : subLevel.getMassTracker().getCenterOfMass();
+        Pose3d shown = presented(subLevel);
+        Pose3d rootShown = presented(root);
+        Vector3d load = LOAD.computeIfAbsent(root, ignored -> new Vector3d());
+        Vector3d twist = TWIST_LOAD.computeIfAbsent(root, ignored -> new Vector3d());
+        Map<Object, Thrust> flows = FLOW.computeIfAbsent(root, ignored -> new IdentityHashMap<>());
+        for (Staged entry : staged) {
+            Vector3d raw = new Vector3d(entry.applied());
+            Vector3d applied = orientation.transform(new Vector3d(raw).mul(factor));
+            load.sub(applied);
+            if (centre != null) {
+                Vector3d lever = new Vector3d(entry.position()).sub(centre).cross(raw).mul(factors[1]);
+                Vector3d moment = physicalPoint(subLevel, pose, new Vector3d(centre)).cross(applied)
+                        .add(orientation.transform(lever));
+                if (moment.isFinite()) twist.sub(moment);
+            }
+            Vector3d position = shown == null || rootShown == null ? new Vector3d()
+                    : shown.transformPosition(new Vector3d(entry.position())).sub(rootShown.position());
+            Thrust flow = flows.computeIfAbsent(entry.propeller(),
+                    ignored -> new Thrust(new Vector3d(), new Vector3d(), 0.0D, new Vector3d()));
+            flow.impulse().add(orientation.transform(entry.full().mul(factor)));
+            flows.put(entry.propeller(), new Thrust(flow.impulse(),
+                    orientation.transform(entry.airflowDirection()).normalize(), entry.airflow(), position));
+        }
+    }
+
+    public static void aired(ServerSubLevel subLevel, Vector3dc applied, Vector3dc appliedTorque, Vector3dc position,
+                             Matrix3dc drag, Vector3dc lift) {
+        ServerSubLevel root = rootOf(subLevel);
+        if (root == null) return;
+        double[] factors = InternalForceScaleContext.queuedFactors(subLevel);
+        Pose3d pose = physical(subLevel);
+        Vector3d force = pose.orientation().transform(new Vector3d(applied).mul(factors[0]));
+        LOAD.computeIfAbsent(root, ignored -> new Vector3d()).sub(force);
+        Vector3dc centre = subLevel.getMassTracker() == null ? null : subLevel.getMassTracker().getCenterOfMass();
+        if (centre != null) {
+            Vector3d moment = physicalPoint(subLevel, pose, new Vector3d(centre)).cross(force)
+                    .add(pose.orientation().transform(new Vector3d(appliedTorque).mul(factors[1])));
+            if (moment.isFinite()) TWIST_LOAD.computeIfAbsent(root, ignored -> new Vector3d()).sub(moment);
+        }
+        Aero air = AIR.computeIfAbsent(root, ignored -> new Aero(new Matrix3d().zero(), new Vector3d()));
+        air.drag().add(drag);
+        air.lift().add(lift);
+        Moments moments = AIR_MOMENTS.computeIfAbsent(root, ignored -> new Moments(
+                new Vector3d(root.logicalPose().position()), new Matrix3d().zero(), new Vector3d(), new Matrix3d().zero()));
+        Vector3d arm = new Vector3d(position).sub(moments.reference());
+        Matrix3d cross = cross(arm);
+        Matrix3d armDrag = new Matrix3d(cross).mul(drag);
+        if (!finite(armDrag)) return;
+        moments.drag().add(armDrag);
+        moments.lift().add(new Vector3d(arm).cross(lift));
+        moments.spin().add(new Matrix3d(armDrag).mul(cross));
+    }
+
+    private static Matrix3d cross(Vector3dc v) {
+        return new Matrix3d(0.0D, v.z(), -v.y(), -v.z(), 0.0D, v.x(), v.y(), -v.x(), 0.0D);
+    }
+
+    private static boolean finite(Matrix3dc m) {
+        return Double.isFinite(m.m00()) && Double.isFinite(m.m01()) && Double.isFinite(m.m02())
+                && Double.isFinite(m.m10()) && Double.isFinite(m.m11()) && Double.isFinite(m.m12())
+                && Double.isFinite(m.m20()) && Double.isFinite(m.m21()) && Double.isFinite(m.m22());
+    }
+
+    public static AeroMoment aeroMoment(ServerSubLevel root, Vector3dc about) {
+        Moments moments = AERO_MOMENTS.get(root);
+        Aero air = AERO.get(root);
+        if (moments == null || air == null) return new AeroMoment(new Matrix3d().zero(), new Vector3d(), new Matrix3d().zero());
+        Vector3d offset = new Vector3d(about).sub(root.logicalPose().position());
+        Matrix3d d = cross(offset);
+        Matrix3d drag = new Matrix3d(moments.drag()).sub(new Matrix3d(d).mul(air.drag()));
+        Vector3d lift = new Vector3d(moments.lift()).sub(new Vector3d(offset).cross(air.lift()));
+        Matrix3d spin = new Matrix3d(moments.spin())
+                .sub(new Matrix3d(moments.drag()).mul(d))
+                .add(new Matrix3d(d).mul(new Matrix3d(moments.drag()).transpose()))
+                .add(new Matrix3d(d).mul(air.drag()).mul(d));
+        double scale = frameScale(root);
+        double cube = scale * scale * scale;
+        return new AeroMoment(drag.scale(cube), lift.mul(cube), spin.scale(cube));
+    }
+
+    public static Vector3d torque(ServerSubLevel root, Vector3dc about) {
+        Vector3d twist = TWIST.get(root);
+        if (twist == null) return new Vector3d();
+        Pose3d pose = physical(root);
+        Vector3d force = PUSH.containsKey(root) ? new Vector3d(PUSH.get(root)) : new Vector3d();
+        Vector3d moment = new Vector3d(twist).sub(new Vector3d(pose.position()).cross(force));
+        Quaterniond frame = frameRotation(root);
+        if (frame != null) {
+            frame.transform(moment);
+            frame.transform(force);
+        }
+        double scale = frameScale(root);
+        double cube = scale * scale * scale;
+        moment.mul(cube * scale);
+        force.mul(cube);
+        Pose3d shown = presented(root);
+        Vector3d origin = new Vector3d(shown == null ? pose.position() : shown.position());
+        return moment.sub(new Vector3d(about).sub(origin).cross(force));
+    }
+
+    public static Matrix3d inertia(ServerSubLevel root, Vector3dc about) {
+        Matrix3d total = new Matrix3d().zero();
+        double scale = frameScale(root);
+        double cube = scale * scale * scale;
+        List<ServerSubLevel> bodies = new ArrayList<>();
+        bodies.add(root);
+        bodies.addAll(RIDERS.getOrDefault(root, Set.of()));
+        for (ServerSubLevel body : bodies) {
+            if (body.isRemoved() || body.getMassTracker() == null) continue;
+            Vector3dc centre = body.getMassTracker().getCenterOfMass();
+            double raw = body.getMassTracker().getMass();
+            if (centre == null || !Double.isFinite(raw) || raw <= 0.0D) continue;
+            Pose3d shown = presented(body);
+            if (shown == null) continue;
+            double solver = ScaledImpulseLimits.solverMass(body);
+            double mass = solver * cube;
+            double length = shown.scale().x();
+            Matrix3d rotation = new Matrix3d().set(shown.orientation());
+            Matrix3d local = new Matrix3d(body.getMassTracker().getInertiaTensor()).scale(solver / raw * cube * length * length);
+            Matrix3d world = new Matrix3d(rotation).mul(local).mul(new Matrix3d(rotation).transpose());
+            Vector3d offset = shown.transformPosition(new Vector3d(centre)).sub(about);
+            double square = offset.lengthSquared();
+            world.add(new Matrix3d(
+                    square - offset.x * offset.x, -offset.y * offset.x, -offset.z * offset.x,
+                    -offset.x * offset.y, square - offset.y * offset.y, -offset.z * offset.y,
+                    -offset.x * offset.z, -offset.y * offset.z, square - offset.z * offset.z).scale(mass));
+            if (finite(world)) total.add(world);
+        }
+        return total;
+    }
+
+    public static Aero aero(ServerSubLevel root) {
+        Aero air = AERO.get(root);
+        if (air == null) return new Aero(new Matrix3d().zero(), new Vector3d());
+        double scale = frameScale(root);
+        double cube = scale * scale * scale;
+        return new Aero(new Matrix3d(air.drag()).scale(cube), new Vector3d(air.lift()).mul(cube));
+    }
+
+    public static List<Thrust> thrusts(ServerSubLevel root) {
+        Map<Object, Thrust> flows = THRUST.get(root);
+        if (flows == null || flows.isEmpty()) return List.of();
+        Quaterniond frame = frameRotation(root);
+        double scale = frameScale(root);
+        double cube = scale * scale * scale;
+        List<Thrust> shown = new ArrayList<>(flows.size());
+        for (Thrust flow : flows.values()) {
+            Vector3d impulse = new Vector3d(flow.impulse());
+            Vector3d direction = new Vector3d(flow.airflowDirection());
+            if (frame != null) {
+                frame.transform(impulse);
+                frame.transform(direction);
+            }
+            Vector3d position = new Vector3d(flow.position()).add(root.logicalPose().position());
+            shown.add(new Thrust(impulse.mul(cube), direction, flow.airflow(), position));
+        }
+        return shown;
+    }
+
+    public static Vector3d push(ServerSubLevel root) {
+        Vector3d push = PUSH.get(root);
+        if (push == null) return new Vector3d();
+        Vector3d shown = new Vector3d(push);
+        Quaterniond frame = frameRotation(root);
+        if (frame != null) frame.transform(shown);
+        double scale = frameScale(root);
+        return shown.mul(scale * scale * scale);
+    }
+
+    public static double mass(ServerSubLevel root) {
+        double mass = ScaledImpulseLimits.solverMass(root);
+        for (ServerSubLevel rider : RIDERS.getOrDefault(root, Set.of())) {
+            if (!rider.isRemoved()) mass += ScaledImpulseLimits.solverMass(rider);
+        }
+        double scale = frameScale(root);
+        return mass * scale * scale * scale;
+    }
+
+    public static void atSite(Runnable action) {
+        boolean outer = atSite;
+        atSite = true;
+        try {
+            action.run();
+        } finally {
+            atSite = outer;
+        }
+    }
+
     public static @Nullable Quaterniond frameRotation(@Nullable SubLevel subLevel) {
+        if (atSite) return null;
         ServerSubLevel root = rootOf(subLevel);
         Pose3d shown = root == null ? null : PRESENTED.get(root);
         if (shown == null) return null;
@@ -198,6 +487,7 @@ public final class Hosted {
     private static void show(ServerSubLevel subLevel) {
         Pose3d shown = presented(subLevel);
         if (shown == null) return;
+        subLevel.updateLastPose();
         Pose3d pose = subLevel.logicalPose();
         pose.position().set(shown.position());
         pose.orientation().set(shown.orientation());
@@ -271,7 +561,7 @@ public final class Hosted {
         pipeline.resetVelocity(root);
         root.updateLastPose();
         root.updateBoundingBox();
-        ROOTS.put(root, RapierBridge.pinToWorld(root, site, centre));
+        ROOTS.put(root, anchor(root, site, centre, new Quaterniond()));
         PRESENTED.put(root, worn);
         Pose3d rootPose = scaled(root);
         Set<ServerSubLevel> adopted = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -330,8 +620,19 @@ public final class Hosted {
         }
         ServerSubLevel detached = Detached.adopt(root);
         ROOTS.remove(root);
+        ANCHORS.remove(root);
         PRESENTED.remove(root);
         PHYSICAL.remove(root);
+        MOTION.remove(root);
+        MOVED.remove(root);
+        LOAD.remove(root);
+        PUSH.remove(root);
+        TWIST_LOAD.remove(root);
+        TWIST.remove(root);
+        AIR_MOMENTS.remove(root);
+        AERO_MOMENTS.remove(root);
+        FLOW.remove(root);
+        THRUST.remove(root);
         RIDERS.remove(root);
         relatives.keySet().forEach(MEMBERS::remove);
         relatives.keySet().forEach(PHYSICAL::remove);
@@ -409,25 +710,50 @@ public final class Hosted {
             }
             GHOSTS.clear();
         }
-        if (ROOTS.isEmpty()) return;
+        PUSH.clear();
+        PUSH.putAll(LOAD);
+        LOAD.clear();
+        TWIST.clear();
+        TWIST.putAll(TWIST_LOAD);
+        TWIST_LOAD.clear();
+        AERO_MOMENTS.clear();
+        AERO_MOMENTS.putAll(AIR_MOMENTS);
+        AIR_MOMENTS.clear();
+        THRUST.clear();
+        THRUST.putAll(FLOW);
+        FLOW.clear();
+        AERO.clear();
+        AERO.putAll(AIR);
+        AIR.clear();
+        STAGED.clear();
+        if (ROOTS.isEmpty()) {
+            MOTION.clear();
+            MOVED.clear();
+            return;
+        }
         ROOTS.keySet().removeIf(ServerSubLevel::isRemoved);
         PRESENTED.keySet().retainAll(ROOTS.keySet());
+        MOTION.keySet().retainAll(MOVED);
+        MOVED.retainAll(ROOTS.keySet());
         PHYSICAL.keySet().removeIf(ServerSubLevel::isRemoved);
         RIDERS.keySet().retainAll(ROOTS.keySet());
         RIDERS.values().forEach(riders -> riders.removeIf(ServerSubLevel::isRemoved));
         MEMBERS.clear();
         for (ServerSubLevel root : ROOTS.keySet()) {
             Detached.syncBounds(root);
+            boolean still = !MOVED.contains(root);
+            if (still) root.updateLastPose();
             for (ServerSubLevel member : members(root)) {
                 MEMBERS.put(member, root);
                 Detached.syncBounds(member);
+                if (still) member.updateLastPose();
                 RIDERS.computeIfAbsent(root, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(member);
-                boolean joined = !ConstraintRefresh.neighbours(member.getUniqueId()).isEmpty();
-                if (joined && PINS.containsKey(member)) unpin(RapierBridge.sceneHandle(root.getLevel()), member);
-                else if (!joined && !PINS.containsKey(member)) pin(member);
             }
+            reconcilePins(root);
         }
+        MOVED.clear();
         PINS.keySet().removeIf(ServerSubLevel::isRemoved);
+        ANCHORS.keySet().removeIf(ServerSubLevel::isRemoved);
     }
 
     public static boolean adopt(ServerSubLevel root, ServerSubLevel body) {
@@ -443,25 +769,83 @@ public final class Hosted {
         PhysicsPipeline pipeline = SubLevelPhysicsSystem.require(root.getLevel()).getPipeline();
         pipeline.teleport(body, position, orientation);
         pipeline.resetVelocity(body);
+        show(body);
         body.updateLastPose();
         body.updateBoundingBox();
-        if (ConstraintRefresh.neighbours(body.getUniqueId()).isEmpty()) pin(body);
+        reconcilePins(root);
         return true;
     }
 
     public static void jointAttached(ServerSubLevel subLevel) {
         ServerSubLevel owner = rootOf(subLevel);
-        if (owner == null || owner == subLevel || !PINS.containsKey(subLevel)) return;
-        unpin(RapierBridge.sceneHandle(owner.getLevel()), subLevel);
+        if (owner != null) reconcilePins(owner);
+    }
+
+    private static void reconcilePins(ServerSubLevel root) {
+        if (root.isRemoved()) return;
+        List<ServerSubLevel> all = new ArrayList<>(RIDERS.getOrDefault(root, Set.of()));
+        all.removeIf(member -> member.isRemoved() || rootOf(member) != root);
+        all.sort(Comparator.comparing(ServerSubLevel::getUniqueId));
+        Map<UUID, ServerSubLevel> byId = new HashMap<>();
+        byId.put(root.getUniqueId(), root);
+        for (ServerSubLevel member : all) byId.put(member.getUniqueId(), member);
+        Set<UUID> visited = new HashSet<>();
+        List<ServerSubLevel> starts = new ArrayList<>();
+        starts.add(root);
+        starts.addAll(all);
+        long scene = RapierBridge.sceneHandle(root.getLevel());
+        for (ServerSubLevel start : starts) {
+            if (!visited.add(start.getUniqueId())) continue;
+            List<ServerSubLevel> component = new ArrayList<>();
+            Deque<ServerSubLevel> todo = new ArrayDeque<>();
+            todo.add(start);
+            while (!todo.isEmpty()) {
+                ServerSubLevel at = todo.removeFirst();
+                component.add(at);
+                for (UUID id : ConstraintRefresh.neighbours(at.getUniqueId())) {
+                    ServerSubLevel next = byId.get(id);
+                    if (next != null && visited.add(id)) todo.add(next);
+                }
+            }
+            ServerSubLevel keep = null;
+            if (start != root) {
+                keep = component.stream().filter(PINS::containsKey).findFirst().orElse(start);
+                if (!PINS.containsKey(keep)) pin(keep);
+                if (!PINS.containsKey(keep)) continue;
+            }
+            for (ServerSubLevel member : component) {
+                if (member != keep && member != root) unpin(scene, member);
+            }
+        }
     }
 
     private static void pin(ServerSubLevel rider) {
+        if (rider.isRemoved() || PINS.containsKey(rider)) return;
         Vector3dc mass = rider.getMassTracker().getCenterOfMass();
-        if (mass != null) PINS.put(rider, RapierBridge.pinToWorld(rider, physical(rider).position(), mass));
+        if (mass == null) return;
+        Pose3d pose = scaled(rider);
+        Vector3d world = pose.transformPosition(new Vector3d(mass));
+        PINS.put(rider, anchor(rider, world, mass, pose.orientation()));
+    }
+
+    private static long anchor(ServerSubLevel body, Vector3dc world, Vector3dc plot, Quaterniondc orientation) {
+        ANCHORS.put(body, new Anchor(new Vector3d(plot), new Vector3d(world), new Quaterniond(orientation)));
+        return RapierBridge.pinToWorld(body, world, ScaleFrame.toBodyMetric(body, plot), orientation);
+    }
+
+    public static void recentred(ServerSubLevel body) {
+        Anchor anchor = ANCHORS.get(body);
+        Map<ServerSubLevel, Long> pins = ROOTS.containsKey(body) ? ROOTS : PINS.containsKey(body) ? PINS : null;
+        if (anchor == null || pins == null || body.isRemoved()) return;
+        long stale = pins.get(body);
+        pins.put(body, RapierBridge.pinToWorld(body, anchor.world(), ScaleFrame.toBodyMetric(body, anchor.plot()),
+                anchor.orientation()));
+        RapierBridge.removeConstraint(RapierBridge.sceneHandle(body.getLevel()), stale);
     }
 
     private static void unpin(long scene, ServerSubLevel rider) {
         Long pin = PINS.remove(rider);
+        ANCHORS.remove(rider);
         if (pin != null && !rider.isRemoved()) RapierBridge.removeConstraint(scene, pin);
     }
 
@@ -470,10 +854,49 @@ public final class Hosted {
         MEMBERS.clear();
         PRESENTED.clear();
         PHYSICAL.clear();
+        MOTION.clear();
+        MOVED.clear();
+        LOAD.clear();
+        PUSH.clear();
+        TWIST_LOAD.clear();
+        TWIST.clear();
+        AIR_MOMENTS.clear();
+        AERO_MOMENTS.clear();
+        STAGED.clear();
+        FLOW.clear();
+        THRUST.clear();
+        AIR.clear();
+        AERO.clear();
         RIDERS.clear();
         PINS.clear();
+        ANCHORS.clear();
         GHOSTS.clear();
         BROKEN.clear();
+    }
+
+    private record Anchor(Vector3d plot, Vector3d world, Quaterniond orientation) {}
+
+    public record Thrust(Vector3d impulse, Vector3d airflowDirection, double airflow, Vector3d position) {}
+
+    public record Aero(Matrix3d drag, Vector3d lift) {}
+
+    public record AeroMoment(Matrix3d drag, Vector3d lift, Matrix3d spin) {}
+
+    private record Moments(Vector3d reference, Matrix3d drag, Vector3d lift, Matrix3d spin) {}
+
+    private record Staged(Object propeller, Vector3d position, Vector3d applied, Vector3d full, Vector3d airflowDirection,
+                          double airflow) {}
+
+    private record Motion(Vector3d linear, Vector3d angular) {
+        static Motion between(Pose3dc before, Pose3dc after) {
+            Vector3d linear = new Vector3d(after.position()).sub(before.position()).mul(20.0D);
+            Quaterniond turn = new Quaterniond(after.orientation()).mul(new Quaterniond(before.orientation()).conjugate());
+            if (turn.w < 0.0D) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+            Vector3d angular = new Vector3d(turn.x, turn.y, turn.z);
+            if (angular.lengthSquared() <= 1.0E-15D) angular.mul(2.0D / turn.w);
+            else angular.normalize(2.0D * org.joml.Math.safeAcos(turn.w));
+            return new Motion(linear, angular.mul(20.0D));
+        }
     }
 
     private Hosted() {}

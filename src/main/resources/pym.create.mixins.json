@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ContraptionColliderScaleMixin",
+    "ContraptionWearerMixin",
     "ContinuousOBBColliderScaleMixin",
     "ContinuousOBBManifoldScaleMixin",
     "ContraptionInteractionPacketScaleMixin",
@@ -16,7 +17,8 @@
     "SchematicContextScaleMixin",
     "SchematicExportScaleMixin",
     "StructureTemplateScaleMixin",
-    "HostedLinkSlotMixin"
+    "HostedLinkSlotMixin",
+    "AirCurrentWearerMixin"
   ],
   "client": [
     "ContraptionVisualScaleMixin",
@@ -38,7 +40,9 @@
     "SchematicHandlerGridMixin",
     "SchematicTransformationGridMixin",
     "DeployToolGridMixin",
-    "DeployToolOutlineScaleMixin"
+    "DeployToolOutlineScaleMixin",
+    "AirFlowParticleWorldMotionMixin",
+    "AirParticleWorldMotionMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -186,6 +186,7 @@ public final class Detached {
         }
         Pose3d link = new Pose3d(relative);
         Plots.localise(link.rotationPoint(), child);
+        Plots.localise(link.position(), parent);
         LINKS.put(child, new Link(parent, link));
         return true;
     }

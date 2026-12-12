@@ -49,14 +49,12 @@ public abstract class HostedFrameMixin {
 
     @ModifyReturnValue(method = "getLinearVelocity", at = @At("RETURN"), remap = false)
     private Vector3d pym$shownLinearVelocity(Vector3d velocity, PhysicsPipelineBody body) {
-        Quaterniond frame = Hosted.frameRotation(body instanceof ServerSubLevel subLevel ? subLevel : null);
-        return frame == null ? velocity : frame.transform(velocity).mul(Hosted.frameScale((ServerSubLevel) body));
+        return body instanceof ServerSubLevel subLevel ? Hosted.shownLinearVelocity(subLevel, velocity) : velocity;
     }
 
     @ModifyReturnValue(method = "getAngularVelocity", at = @At("RETURN"), remap = false)
     private Vector3d pym$shownAngularVelocity(Vector3d velocity, PhysicsPipelineBody body) {
-        Quaterniond frame = Hosted.frameRotation(body instanceof ServerSubLevel subLevel ? subLevel : null);
-        return frame == null ? velocity : frame.transform(velocity);
+        return body instanceof ServerSubLevel subLevel ? Hosted.shownAngularVelocity(subLevel, velocity) : velocity;
     }
 
     @WrapMethod(method = "addLinearAndAngularVelocity", remap = false)

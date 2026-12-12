@@ -1,5 +1,6 @@
 package com.misterblusky9.pym.internal.physics;
 
+import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.api.ScaleBounds;
 import com.misterblusky9.pym.internal.scale.ScalePhysicsMode;
 import com.misterblusky9.pym.internal.scale.ScaleState;
@@ -148,6 +149,7 @@ public final class ScalePhysicsTransitions {
         PivotDriftCompensation.after(
                 dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem.require(subLevel.getLevel()).getPipeline(),
                 subLevel);
+        Hosted.recentred(subLevel);
         ScaleState.captureServerBounds(subLevel);
     }
 

@@ -11,6 +11,9 @@
     "physics.RapierKinematicCollisionGateMixin",
     "physics.DegenerateConstraintGuardMixin",
     "physics.HostedFrameMixin",
+    "physics.HostedPushMixin",
+    "physics.HostedQueueMixin",
+    "physics.PropellerThrustMixin",
     "physics.ConstraintHandleRepointMixin",
     "physics.GenericConstraintHandleScaleMixin",
     "physics.ConstraintHandleSafeRemoveMixin",
@@ -41,6 +44,8 @@
     "entity.ArrowImpactScaleMixin",
     "entity.PlayerAttackParticleScaleMixin",
     "entity.ExplosionParticleScaleMixin",
+    "entity.EntitySoundScaleMixin",
+    "entity.SoundSendReachMixin",
     "entity.SleepWakeScaleMixin",
     "entity.EntityDimensionsScaleMixin",
     "entity.EntityResizeFootingMixin",
@@ -71,7 +76,8 @@
     "sable.HostedStorageMixin",
     "sable.HostedGhostMixin",
     "sable.HostedNoSplitMixin",
-    "sable.HostedBoundsMixin"
+    "sable.HostedBoundsMixin",
+    "sable.HostedLastPoseMixin"
   ],
   "client": [
     "client.ClientSubLevelMixin",
@@ -85,6 +91,8 @@
     "client.PortraitVisualizationMixin",
     "client.MirrorVisualizationMixin",
     "client.MirrorVanillaRenderMixin",
+    "client.MirrorGlobalBlockEntityMixin",
+    "client.RenderSectionGlobalsAccessor",
     "client.MirrorEntityVisualizationMixin",
     "client.MirrorEntityRenderMixin",
     "client.LightTextureAccessor",
@@ -115,7 +123,13 @@
     "client.SubLevelSnapshotInterpolatorAccessor",
     "client.SableDebugColliderOverlayScaleMixin",
     "client.SubLevelBlockEntityLodMixin",
-    "client.SubLevelShadowScanBoundsMixin"
+    "client.SubLevelShadowScanBoundsMixin",
+    "client.MovingSoundInstanceDelegateAccessor",
+    "client.SoundInstanceOwnerMixin",
+    "client.SoundPitchScaleMixin",
+    "client.SoundReachScaleMixin",
+    "client.SoundBufferStretchMixin",
+    "client.ChannelSourceAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

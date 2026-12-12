@@ -1,4 +1,8 @@
 {
+  "pym.assembly.host_not_ready": "This build is not hosted yet. Wait for it to settle before assembling.",
+  "pym.assembly.hosted_joint_pending": "The plate is assembled but its joint is pending. The hosted build will retry the attachment.",
+  "pym.recover.title": "Lost & Found",
+  "pym.recover.missing": "Data not found",
   "pym.refusal.invalid_scale": "Scale %s must be finite and greater than zero.",
   "pym.refusal.below": "Can't scale below %s",
   "pym.refusal.above": "Can't scale above %s",
@@ -9,6 +13,7 @@
   "pym.refusal.remove_rope": "Remove rope before scaling",
   "pym.refusal.scales_must_match": "Scales must match",
   "pym.refusal.already_connected": "Already connected",
+  "pym.refusal.ragdoll": "Ragdolls can't be resized",
   "pym.assembly.detached": "This can't be disassembled while it isn't a physical sub-level",
   "pym.message.shrunk_limit": "A shrunk sublevel holds at most %s blocks",
   "pym.message.no_shrink_block": "A sublevel holding this block cannot be shrunk any further",

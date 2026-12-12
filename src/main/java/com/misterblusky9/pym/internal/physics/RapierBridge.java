@@ -6,6 +6,8 @@ import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.server.level.ServerLevel;
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -93,9 +95,15 @@ public final class RapierBridge {
     }
 
     public static long pinToWorld(ServerSubLevel subLevel, Vector3dc world, Vector3dc local) {
+        return pinToWorld(subLevel, world, local, new Quaterniond());
+    }
+
+    public static long pinToWorld(ServerSubLevel subLevel, Vector3dc world, Vector3dc local, Quaterniondc orientation) {
         try {
+            Quaterniond unit = new Quaterniond(orientation).normalize();
             return (long) ADD_FIXED_CONSTRAINT.invoke(null, sceneHandle(subLevel.getLevel()), NO_BODY, bodyId(subLevel),
-                    world.x(), world.y(), world.z(), local.x(), local.y(), local.z(), 0.0D, 0.0D, 0.0D, 1.0D);
+                    world.x(), world.y(), world.z(), local.x(), local.y(), local.z(),
+                    unit.x(), unit.y(), unit.z(), unit.w());
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Failed to pin sub-level to the world", exception);
         }

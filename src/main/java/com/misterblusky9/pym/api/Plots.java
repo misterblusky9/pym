@@ -113,6 +113,26 @@ public final class Plots {
                 (container.getOrigin().y + plot.getInt("plot_z")) * size + size / 2, size);
     }
 
+    public static @Nullable BlockPos corner(SubLevel subLevel) {
+        SubLevelContainer container = SubLevelContainer.getContainer(subLevel.getLevel());
+        if (container == null) return null;
+        BlockPos centre = subLevel.getPlot().getCenterBlock();
+        return corner(centre.getX(), centre.getZ(), 1 << (container.getLogPlotSize() + 4));
+    }
+
+    public static @Nullable BlockPos corner(ServerLevel level, CompoundTag plot) {
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !plot.contains("plot_x", Tag.TAG_ANY_NUMERIC)
+                || !plot.contains("plot_z", Tag.TAG_ANY_NUMERIC)) return null;
+        int size = 1 << (container.getLogPlotSize() + 4);
+        return corner((container.getOrigin().x + plot.getInt("plot_x")) * size + size / 2,
+                (container.getOrigin().y + plot.getInt("plot_z")) * size + size / 2, size);
+    }
+
+    private static BlockPos corner(int centreX, int centreZ, int size) {
+        return new BlockPos(Math.floorDiv(centreX, size) * size, 0, Math.floorDiv(centreZ, size) * size);
+    }
+
     private static boolean localise(Vector3d point, int centreX, int centreZ, int size) {
         if (!Double.isFinite(point.x) || !Double.isFinite(point.z)) return false;
         double minX = (double) Math.floorDiv(centreX, size) * size;

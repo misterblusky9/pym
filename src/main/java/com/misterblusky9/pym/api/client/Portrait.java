@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.misterblusky9.pym.internal.client.PortraitGlint;
 import com.misterblusky9.pym.internal.client.PortraitScope;
 import com.misterblusky9.pym.internal.mixin.client.LightTextureAccessor;
+import com.misterblusky9.pym.internal.mixin.client.RenderSectionGlobalsAccessor;
 import com.misterblusky9.pym.internal.mixin.client.VanillaChunkedSubLevelRenderDataAccessor;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.render.dispatcher.SubLevelRenderDispatcher;
@@ -45,6 +46,7 @@ import org.joml.Vector3dc;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 public final class Portrait {
@@ -111,7 +113,7 @@ public final class Portrait {
 
             final BlockEntityRenderDispatcher blockEntities = minecraft.getBlockEntityRenderDispatcher();
             for (final RenderSection section : data.allRenderSections()) {
-                for (final BlockEntity blockEntity : section.getCompiled().getRenderableBlockEntities()) {
+                for (final BlockEntity blockEntity : blockEntities(section)) {
                     final BlockEntityRenderer<BlockEntity> renderer = blockEntities.getRenderer(blockEntity);
                     if (renderer == null) continue;
                     final BlockPos pos = blockEntity.getBlockPos();
@@ -144,6 +146,18 @@ public final class Portrait {
             end(buffers);
         }
         return true;
+    }
+
+    private static List<BlockEntity> blockEntities(final RenderSection section) {
+        final List<BlockEntity> renderable = section.getCompiled().getRenderableBlockEntities();
+        final Set<BlockEntity> global = ((RenderSectionGlobalsAccessor) section).pym$getGlobalBlockEntities();
+        synchronized (global) {
+            if (global.isEmpty()) return renderable;
+            final List<BlockEntity> all = new ArrayList<>(renderable.size() + global.size());
+            all.addAll(renderable);
+            all.addAll(global);
+            return all;
+        }
     }
 
     public static void begin() {

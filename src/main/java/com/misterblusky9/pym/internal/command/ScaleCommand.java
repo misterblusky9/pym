@@ -86,46 +86,53 @@ public final class ScaleCommand {
 
     private static int hostedOn(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        ServerSubLevel hat = Hosted.worn(source.getPlayerOrException());
-        if (hat == null) {
+        List<ServerSubLevel> worn = Hosted.worn(source.getPlayerOrException());
+        if (worn.isEmpty()) {
             source.sendFailure(Component.translatable("pym.command.hosted.wear_hat"));
             return 0;
         }
-        if (Hosted.isRoot(hat)) {
-            source.sendFailure(Component.translatable("pym.command.hosted.already"));
+        int hosted = 0;
+        for (ServerSubLevel piece : worn) {
+            if (Hosted.isRoot(piece)) continue;
+            ServerSubLevel root = Hosted.host(piece);
+            if (root == null) continue;
+            hosted++;
+            source.sendSuccess(() -> Component.translatable("pym.command.hosted.on", String.valueOf(Hosted.site(root))), false);
+        }
+        if (hosted == 0) {
+            source.sendFailure(Component.translatable(worn.stream().allMatch(Hosted::isRoot)
+                    ? "pym.command.hosted.already" : "pym.command.hosted.failed"));
             return 0;
         }
-        ServerSubLevel root = Hosted.host(hat);
-        if (root == null) {
-            source.sendFailure(Component.translatable("pym.command.hosted.failed"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.translatable("pym.command.hosted.on", String.valueOf(Hosted.site(root))), false);
-        return 1;
+        return hosted;
     }
 
     private static int hostedOff(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        ServerSubLevel hat = Hosted.worn(source.getPlayerOrException());
-        if (hat == null || !Hosted.isRoot(hat) || Hosted.unhost(hat) == null) {
+        int folded = 0;
+        for (ServerSubLevel piece : Hosted.worn(source.getPlayerOrException())) {
+            if (Hosted.isRoot(piece) && Hosted.unhost(piece) != null) folded++;
+        }
+        if (folded == 0) {
             source.sendFailure(Component.translatable("pym.command.hosted.none"));
             return 0;
         }
         source.sendSuccess(() -> Component.translatable("pym.command.hosted.off"), false);
-        return 1;
+        return folded;
     }
 
     private static int hostedStatus(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        ServerSubLevel hat = Hosted.worn(source.getPlayerOrException());
-        if (hat == null || !Hosted.isRoot(hat)) {
-            source.sendSuccess(() -> Component.translatable("pym.command.hosted.not_hosted"), false);
-            return 1;
+        boolean any = false;
+        for (ServerSubLevel piece : Hosted.worn(source.getPlayerOrException())) {
+            if (!Hosted.isRoot(piece)) continue;
+            any = true;
+            double drift = piece.logicalPose().position().distance(Hosted.site(piece));
+            int members = Hosted.members(piece).size();
+            source.sendSuccess(() -> Component.translatable("pym.command.hosted.status",
+                    String.format(java.util.Locale.ROOT, "%.4f", drift), members), false);
         }
-        double drift = hat.logicalPose().position().distance(Hosted.site(hat));
-        int members = Hosted.members(hat).size();
-        source.sendSuccess(() -> Component.translatable("pym.command.hosted.status",
-                String.format(java.util.Locale.ROOT, "%.4f", drift), members), false);
+        if (!any) source.sendSuccess(() -> Component.translatable("pym.command.hosted.not_hosted"), false);
         return 1;
     }
 

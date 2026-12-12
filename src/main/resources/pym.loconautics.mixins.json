@@ -32,7 +32,8 @@
     "TrainDriverResizeMixin",
     "TrainRailAdvanceScaleMixin",
     "TrainPropulsionScaleMixin",
-    "RailSearchOriginMixin"
+    "RailSearchOriginMixin",
+    "ArticulationHingeTrainOnlyMixin"
   ],
   "client": [
     "RollerAnimatorDirectionMixin",

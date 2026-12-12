@@ -18,7 +18,7 @@ public final class ScaledParticlesClient {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
         if (connection == null) return;
         try (ParticleEmitterSource.Scope ignored = ParticleEmitterSource.push(payload.scale())) {
-            connection.handleExplosion(payload.packet());
+            SoundPitch.withSentScale(payload.scale(), () -> connection.handleExplosion(payload.packet()));
         }
     }
 

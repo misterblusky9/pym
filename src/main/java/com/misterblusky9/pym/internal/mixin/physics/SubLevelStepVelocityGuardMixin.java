@@ -1,5 +1,6 @@
 package com.misterblusky9.pym.internal.mixin.physics;
 
+import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.internal.physics.ScaledSweepGuard;
 import com.misterblusky9.pym.internal.physics.ScaledVelocityGuard;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
@@ -19,7 +20,7 @@ public abstract class SubLevelStepVelocityGuardMixin {
         PhysicsPipeline pipeline = ((SubLevelPhysicsSystem) (Object) this).getPipeline();
         if (pipeline == null) return;
 
-        ScaledVelocityGuard.afterStep(pipeline, subLevel);
+        Hosted.atSite(() -> ScaledVelocityGuard.afterStep(pipeline, subLevel));
     }
 
     @Inject(method = "updatePose", at = @At("RETURN"), remap = false)

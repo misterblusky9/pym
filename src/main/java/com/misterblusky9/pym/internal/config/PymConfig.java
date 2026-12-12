@@ -24,13 +24,21 @@ public final class PymConfig {
     private static final ModConfigSpec.IntValue SHRUNK_BLOCK_LIMIT;
     private static final ModConfigSpec.BooleanValue RESIZE_ENTITIES_WITH_SUBLEVELS;
     private static final ModConfigSpec.BooleanValue SIMURAIL_SUPPORT;
+    private static final ModConfigSpec.BooleanValue TOY_AERODYNAMICS;
     private static final ModConfigSpec.DoubleValue LOCONAUTICS_TRACK_SCALE_TOLERANCE;
     private static final ModConfigSpec.DoubleValue DETAIL_CUTOFF;
+    private static final ModConfigSpec.BooleanValue SCALE_SOUND_PITCH;
+    private static final ModConfigSpec.BooleanValue SCALE_HEARING_DISTANCE;
+    private static final ModConfigSpec.BooleanValue SCALE_VOICE_CHAT;
 
     private static volatile boolean resizeEntitiesWithSublevels = true;
     private static volatile boolean simurailSupport = false;
+    private static volatile boolean toyAerodynamics = false;
     private static volatile double loconauticsTrackScaleTolerance = DEFAULT_LOCONAUTICS_TRACK_SCALE_TOLERANCE;
     private static volatile double detailCutoff = RenderDetail.DEFAULT_RATIO;
+    private static volatile boolean scaleSoundPitch = true;
+    private static volatile boolean scaleHearingDistance = true;
+    private static volatile boolean scaleVoiceChat = false;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -54,6 +62,16 @@ public final class PymConfig {
                         "Armor stands, paintings, item frames and displays always follow."
                 )
                 .define("resizeEntitiesWithSublevels", true);
+        builder.pop();
+
+        builder.push("flight");
+        TOY_AERODYNAMICS = builder
+                .comment(
+                        "Toy aerodynamics: scaled planes fly like real scale models. A 1/16 plane takes off and cruises at 1/4 the speed,",
+                        "a 4x plane at twice the speed, and small planes turn and react much faster.",
+                        "Off: a scaled plane flies at the same speed and turn rate as the same plane at 1x."
+                )
+                .define("toyAerodynamics", false);
         builder.pop();
 
         builder.push("experimental");
@@ -83,6 +101,30 @@ public final class PymConfig {
                 )
                 .defineInRange("detailCutoffRatio", RenderDetail.DEFAULT_RATIO, 2.0D, 1024.0D);
         client.pop();
+
+        client.push("sounds");
+        SCALE_SOUND_PITCH = client
+                .comment(
+                        "Pitch sounds by the size of whatever makes them compared to your own.",
+                        "Things bigger than you sound deeper, things smaller than you sound higher. Background music is never changed."
+                )
+                .define("scaleSoundPitch", true);
+        SCALE_HEARING_DISTANCE = client
+                .comment(
+                        "Let the size of whatever makes a sound change how far away you can hear it.",
+                        "1/16 size carries a quarter as far, 16x size carries four times as far. Background music is never changed."
+                )
+                .define("scaleHearingDistance", true);
+        client.pop();
+
+        client.push("experimental");
+        SCALE_VOICE_CHAT = client
+                .comment(
+                        "Experimental Simple Voice Chat support: pitch nearby players' voices by their size compared to your own.",
+                        "Only changes what you hear. Group chat is left alone."
+                )
+                .define("scaleVoiceChat", true);
+        client.pop();
         CLIENT_SPEC = client.build();
     }
 
@@ -111,6 +153,10 @@ public final class PymConfig {
         return simurailSupport;
     }
 
+    public static boolean toyAerodynamics() {
+        return toyAerodynamics;
+    }
+
     public static double loconauticsTrackScaleTolerance() {
         return loconauticsTrackScaleTolerance;
     }
@@ -119,8 +165,23 @@ public final class PymConfig {
         return detailCutoff;
     }
 
+    public static boolean scaleSoundPitch() {
+        return scaleSoundPitch;
+    }
+
+    public static boolean scaleHearingDistance() {
+        return scaleHearingDistance;
+    }
+
+    public static boolean scaleVoiceChat() {
+        return scaleVoiceChat;
+    }
+
     private static void refreshClient() {
         detailCutoff = DETAIL_CUTOFF.get();
+        scaleSoundPitch = SCALE_SOUND_PITCH.get();
+        scaleHearingDistance = SCALE_HEARING_DISTANCE.get();
+        scaleVoiceChat = SCALE_VOICE_CHAT.get();
     }
 
     private static void refresh() {
@@ -132,6 +193,7 @@ public final class PymConfig {
         PlotScan.configure(noShrink, SHRUNK_BLOCK_LIMIT.get());
         resizeEntitiesWithSublevels = RESIZE_ENTITIES_WITH_SUBLEVELS.get();
         simurailSupport = SIMURAIL_SUPPORT.get();
+        toyAerodynamics = TOY_AERODYNAMICS.get();
         loconauticsTrackScaleTolerance = LOCONAUTICS_TRACK_SCALE_TOLERANCE.get();
     }
 

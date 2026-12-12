@@ -1,10 +1,18 @@
-# Pym 0.8.0
+# Pym 0.8.5
 
-### Standalone
+### SFX Pitching - Chipmunk voices!
 
-- Pym is now its own download and is no longer bundled inside Create Pocket Sized. Pocket Sized 0.41.0 and later need Pym installed alongside it.
-- Source is now https://github.com/misterblusky9/pym. Other mods can get Pym from the Maven repo at https://misterblusky9.github.io/pym/ (`com.misterblusky9.pym:pym:0.8.0`).
+- Sounds now change pitch in-game when the source is differently scaled than the player. Bigger things sound deeper, smaller things sound higher. A client-side setting scaleSoundPitch can disable this if it gets too annoying.
+- Experimental Simple Voice Chat support: nearby players' voices change pitch with their size compared to yours.
 
-### Fixes
+### Lost & Found
 
-- Fixed sublevels getting the wrong rotation point after moving between dimensions.
+- Lost & Found is now owned by Pym instead of Pocket Sized, under the alias ./lostandfound
+
+### Compat
+
+- Sable Ragdolls
+- Simulated swivel bearings on shrunken builds should no longer sag.
+- Aeronautics propellers push entities in proportion to the size of the craft.
+- Create fan particles follow moving sublevels.
+- Loconautics articulation hinges only link train carriages.

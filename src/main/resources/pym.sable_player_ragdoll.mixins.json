@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.pym.internal.compat.sable_player_ragdoll.mixin",
+  "plugin": "com.misterblusky9.pym.internal.compat.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "RagdollSpawnScaleMixin",
+    "RagdollConstraintScaleMixin",
+    "RagdollMotorScaleMixin",
+    "RagdollControlScaleMixin",
+    "RagdollGrabScaleMixin",
+    "RagdollLaunchScaleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

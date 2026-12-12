@@ -1,5 +1,6 @@
 package com.misterblusky9.pym.internal.compat.simulated;
 
+import com.misterblusky9.pym.api.Relinks;
 import com.misterblusky9.pym.internal.extension.PymExtensions;
 
 public final class SimulatedCompat {
@@ -10,6 +11,7 @@ public final class SimulatedCompat {
                 SimulatedRopeScaleBoundary.blocksTransition(subLevel, to) ? ROPE_BLOCKS_SCALING : null);
         PymExtensions.links(SimulatedSpringScaleBoundary::linkedTo);
         PymExtensions.ownership(SwivelBearingHeads::of);
+        Relinks.register(SwivelBearingRelink::relink);
     }
 
     private SimulatedCompat() {}

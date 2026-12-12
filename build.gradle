@@ -38,6 +38,7 @@ configurations {
 tasks.register('extractSimulated', Copy) {
     from({ zipTree(configurations.aeronauticsBundle.singleFile) }) {
         include 'META-INF/jarjar/dev.simulated_team.simulated.*.jar'
+        include 'META-INF/jarjar/dev.eriksonn.aeronautics.*.jar'
     }
     into layout.buildDirectory.dir('simulated')
     eachFile { it.path = it.name }
@@ -88,14 +89,19 @@ dependencies {
     compileOnly "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
     compileOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
     gametestRuntimeOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
+    gametestRuntimeOnly "maven.modrinth:I3mWDgfy:7VQ9pGev"
     createtestRuntimeOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
     createtestRuntimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
     createtestRuntimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
     createtestRuntimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
     createtestRuntimeOnly "com.tterrag.registrate:Registrate:${registrate_version}"
+    createtestRuntimeOnly fileTree(dir: layout.buildDirectory.dir('simulated'), include: '*.jar')
+            .builtBy('extractSimulated')
     compileOnly "maven.modrinth:hNGBYvQN:hwxjOCxE"
     compileOnly "maven.modrinth:qYJdIoAx:ZMfRgLy5"
     compileOnly "maven.modrinth:VeDZqxHa:UFlwCsft"
+    compileOnly "maven.modrinth:I3mWDgfy:7VQ9pGev"
+    compileOnly "maven.modrinth:9eGKb6K1:2s7zUspF"
 
     compileOnly(annotationProcessor("com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.3"))
     implementation(jarJar("com.github.bawnorton.mixinsquared:mixinsquared-neoforge:0.3.3"))

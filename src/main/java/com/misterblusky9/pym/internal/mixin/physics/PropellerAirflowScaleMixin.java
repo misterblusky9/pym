@@ -1,5 +1,6 @@
 package com.misterblusky9.pym.internal.mixin.physics;
 
+import com.misterblusky9.pym.internal.physics.ScaledFlight;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.block.propeller.BlockEntityPropeller;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
@@ -25,6 +26,7 @@ public interface PropellerAirflowScaleMixin {
         Vector3d velocity = Sable.HELPER.getVelocity(level, subLevel, pos, new Vector3d());
         Vector3d thrustDirection = subLevel.logicalPose().orientation().transform(
                 JOMLConversion.atLowerCornerOf(propeller.getBlockDirection().getNormal()));
+        if (ScaledFlight.toyAerodynamics(subLevel)) airflow *= Math.sqrt(ScaledFlight.scaleOf(subLevel));
         return Math.clamp((airflow + velocity.dot(thrustDirection)) / airflow, 0.0D, 1.0D);
     }
 }

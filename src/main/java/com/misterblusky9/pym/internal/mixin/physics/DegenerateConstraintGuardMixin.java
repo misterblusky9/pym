@@ -5,8 +5,15 @@ import com.misterblusky9.pym.api.PhysicsBodies;
 import com.misterblusky9.pym.internal.debug.PymTrace;
 import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
 import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.constraint.FixedConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.constraint.FreeConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintConfiguration;
 import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintHandle;
+import dev.ryanhcode.sable.api.physics.constraint.RotaryConstraintConfiguration;
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import org.joml.Vector3dc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,6 +31,9 @@ public abstract class DegenerateConstraintGuardMixin {
     @Unique
     private static boolean pym$warnedHostedBoundary;
 
+    @Unique
+    private static boolean pym$warnedLostBody;
+
     @Inject(method = "addConstraint", at = @At("HEAD"), cancellable = true, remap = false)
     private void pym$refuseDegenerateConstraint(
             PhysicsPipelineBody body1,
@@ -39,6 +49,16 @@ public abstract class DegenerateConstraintGuardMixin {
             if (!pym$warnedHostedBoundary) {
                 pym$warnedHostedBoundary = true;
                 PymTrace.warn("refusing a constraint between a hosted sublevel and a body outside its hosted group");
+            }
+            cir.setReturnValue(null);
+            return;
+        }
+        if (pym$anchoredInLostBody(body1, body2, configuration)) {
+            if (!pym$warnedLostBody) {
+                pym$warnedLostBody = true;
+                PymTrace.warn(
+                        "refusing a constraint whose plot-space anchor resolved to the static world; "
+                                + "the caller may retry after its body association updates");
             }
             cir.setReturnValue(null);
             return;
@@ -60,6 +80,25 @@ public abstract class DegenerateConstraintGuardMixin {
         }
 
         cir.setReturnValue(null);
+    }
+
+    @Unique
+    private static boolean pym$anchoredInLostBody(
+            PhysicsPipelineBody body1,
+            PhysicsPipelineBody body2,
+            PhysicsConstraintConfiguration<?> configuration
+    ) {
+        ServerSubLevel known = body1 instanceof ServerSubLevel a ? a : body2 instanceof ServerSubLevel b ? b : null;
+        ServerSubLevelContainer container = known == null ? null : SubLevelContainer.getContainer(known.getLevel());
+        if (container == null) return false;
+        Vector3dc[] anchors = switch (configuration) {
+            case RotaryConstraintConfiguration rotary -> new Vector3dc[] {rotary.pos1(), rotary.pos2()};
+            case FixedConstraintConfiguration fixed -> new Vector3dc[] {fixed.pos1(), fixed.pos2()};
+            case FreeConstraintConfiguration free -> new Vector3dc[] {free.pos1(), free.pos2()};
+            case GenericConstraintConfiguration generic -> new Vector3dc[] {generic.pos1(), generic.pos2()};
+        };
+        return !(body1 instanceof ServerSubLevel) && container.inBounds(anchors[0])
+                || !(body2 instanceof ServerSubLevel) && container.inBounds(anchors[1]);
     }
 
     @Unique
