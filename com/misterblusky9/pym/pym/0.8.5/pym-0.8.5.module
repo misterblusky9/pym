@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.misterblusky9.pym",
+    "module": "pym",
+    "version": "0.8.5",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.10"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "pym-0.8.5.jar",
+          "url": "pym-0.8.5.jar",
+          "size": 1430915,
+          "sha512": "5fb31239600a41adef76f261f808cee992d1673945fac93bdf6da9d7d030c18c4924aa2930c29f75caf64280b8448dec25173af2be3bff7d6ba5f75b11241d78",
+          "sha256": "fb83711120054ea38bff1119cc09355898c5bb50542ca146d981d4265f439b4c",
+          "sha1": "4c1275779a9e0f814fbaff8e96873702b8c7d926",
+          "md5": "dfe9b5dc71453d13caaf625bc2218099"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "maven.modrinth",
+          "module": "T9PomCSv",
+          "version": {
+            "requires": "fg9dTRz9"
+          }
+        },
+        {
+          "group": "com.github.bawnorton.mixinsquared",
+          "module": "mixinsquared-neoforge",
+          "version": {
+            "requires": "0.3.3"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "pym-0.8.5.jar",
+          "url": "pym-0.8.5.jar",
+          "size": 1430915,
+          "sha512": "5fb31239600a41adef76f261f808cee992d1673945fac93bdf6da9d7d030c18c4924aa2930c29f75caf64280b8448dec25173af2be3bff7d6ba5f75b11241d78",
+          "sha256": "fb83711120054ea38bff1119cc09355898c5bb50542ca146d981d4265f439b4c",
+          "sha1": "4c1275779a9e0f814fbaff8e96873702b8c7d926",
+          "md5": "dfe9b5dc71453d13caaf625bc2218099"
+        }
+      ]
+    }
+  ]
+}
