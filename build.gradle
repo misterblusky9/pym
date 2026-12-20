@@ -85,7 +85,7 @@ neoForge {
 }
 
 dependencies {
-    implementation "maven.modrinth:T9PomCSv:fg9dTRz9"
+    implementation "maven.modrinth:T9PomCSv:vmXpTRHT"
     compileOnly "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
     compileOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
     gametestRuntimeOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"

@@ -246,6 +246,14 @@ public final class SubLevelIndexedCollision {
         Entity entity = PROBER.get();
         Mesh mesh = entity != null ? meshFor(subLevel, scale, entity)
                 : meshFor(subLevel, scale, Math.min(bounds.getXsize(), bounds.getZsize()), 0.0, bounds.getYsize(), 0.0, false);
+        return probe(mesh, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    public static Probe nearby(BlockPos min, BlockPos max) {
+        return probe(CURRENT.get().mesh, min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ());
+    }
+
+    private static Probe probe(Mesh mesh, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         if (mesh == null) return null;
         Map<Long, VoxelShape> shapes = new HashMap<>();
         Map<Long, Long> materials = new HashMap<>();

@@ -2,6 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.misterblusky9.pym.internal.mixin",
+  "plugin": "com.misterblusky9.pym.internal.collision.SableStepMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "physics.SubLevelPhysicsSystemScaleMixin",
@@ -35,6 +36,8 @@
     "interaction.PlacementMarginMixin",
     "interaction.PlacementDiagnosticMixin",
     "collision.SubLevelEntityCollisionMixin",
+    "collision.SubLevelEntityCollisionLegacyStepMixin",
+    "collision.SubLevelEntityCollisionStepMixin",
     "collision.PlayerSubLevelEdgeScaleMixin",
     "collision.SubLevelEdgeProbeBoundsMixin",
     "collision.SubLevelStandupClearanceScaleMixin",
