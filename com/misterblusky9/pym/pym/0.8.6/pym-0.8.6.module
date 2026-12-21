@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.misterblusky9.pym",
+    "module": "pym",
+    "version": "0.8.6",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.10"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "pym-0.8.6.jar",
+          "url": "pym-0.8.6.jar",
+          "size": 1437842,
+          "sha512": "493106d18ca2af1e6203688a0156f5dd18dc0721a06300a5de0c6ad81a4b28be6382a512dd03b71a6a7c9dde6a5e1dfc573dcff913943fa903077ed0c69bde28",
+          "sha256": "d8e7a05446cf68a1abbd271bf7f01a1290f25a081ece0edb1baead3a8ae56f08",
+          "sha1": "6878fde45d37558b8f5fccffac8ea3b87378afe5",
+          "md5": "6cf78e722b409909a4344d74053d0f98"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "maven.modrinth",
+          "module": "T9PomCSv",
+          "version": {
+            "requires": "vmXpTRHT"
+          }
+        },
+        {
+          "group": "com.github.bawnorton.mixinsquared",
+          "module": "mixinsquared-neoforge",
+          "version": {
+            "requires": "0.3.3"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "pym-0.8.6.jar",
+          "url": "pym-0.8.6.jar",
+          "size": 1437842,
+          "sha512": "493106d18ca2af1e6203688a0156f5dd18dc0721a06300a5de0c6ad81a4b28be6382a512dd03b71a6a7c9dde6a5e1dfc573dcff913943fa903077ed0c69bde28",
+          "sha256": "d8e7a05446cf68a1abbd271bf7f01a1290f25a081ece0edb1baead3a8ae56f08",
+          "sha1": "6878fde45d37558b8f5fccffac8ea3b87378afe5",
+          "md5": "6cf78e722b409909a4344d74053d0f98"
+        }
+      ]
+    }
+  ]
+}
