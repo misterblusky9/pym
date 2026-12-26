@@ -69,6 +69,7 @@ public final class PymConfig {
                 .comment(
                         "Toy aerodynamics: scaled planes fly like real scale models. A 1/16 plane takes off and cruises at 1/4 the speed,",
                         "a 4x plane at twice the speed, and small planes turn and react much faster.",
+                        "Worn builds count as the wearer's size, so they fly the same as with this off until the wearer is resized.",
                         "Off: a scaled plane flies at the same speed and turn rate as the same plane at 1x."
                 )
                 .define("toyAerodynamics", false);

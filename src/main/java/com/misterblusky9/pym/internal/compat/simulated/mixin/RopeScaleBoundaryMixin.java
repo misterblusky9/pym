@@ -36,8 +36,9 @@ public abstract class RopeScaleBoundaryMixin {
         if (!(self.blockEntity.getLevel() instanceof ServerLevel level)) return;
 
         ServerRopeStrand strand = self.getOwnedStrand();
-        if (strand == null || !strand.areAttachmentsLoaded(level)) return;
-        if (!SimulatedRopeScaleBoundary.crossesBoundary(level, strand)) return;
+        if (strand == null) return;
+        if (!SimulatedRopeScaleBoundary.leavesBuild(level, strand)
+                && !(strand.areAttachmentsLoaded(level) && SimulatedRopeScaleBoundary.crossesBoundary(level, strand))) return;
 
         self.destroyRope(null, null, level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS));
     }

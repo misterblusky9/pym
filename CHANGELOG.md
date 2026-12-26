@@ -1,3 +1,5 @@
-# Pym 0.8.6
+# Pym 0.8.7
 
-- Fixed for Sable 2.0.7
+### Create Big Cannons fix
+
+- Shrunken cannons now fire like small guns.

@@ -6,6 +6,7 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -88,6 +89,15 @@ public final class PlotScanBounds {
         }
 
         return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    public static Vec3 nearestCell(SubLevel subLevel, Vec3 local) {
+        BoundingBox3ic plot = plotBounds(subLevel);
+        if (plot == null || plot.minX() > plot.maxX() || plot.minY() > plot.maxY() || plot.minZ() > plot.maxZ()) return local;
+        double x = Math.clamp(local.x, plot.minX() - 0.5D, plot.maxX() + 1.5D);
+        double y = Math.clamp(local.y, plot.minY() - 0.5D, plot.maxY() + 1.5D);
+        double z = Math.clamp(local.z, plot.minZ() - 0.5D, plot.maxZ() + 1.5D);
+        return x == local.x && y == local.y && z == local.z ? local : new Vec3(x, y, z);
     }
 
     private static BoundingBox3ic plotBounds(SubLevel subLevel) {

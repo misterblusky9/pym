@@ -76,7 +76,7 @@ public final class SoundPitch {
         withSentScale(payload.scale(), () -> connection.handleSoundEvent(payload.packet()));
     }
 
-    static void withSentScale(double scale, Runnable action) {
+    public static void withSentScale(double scale, Runnable action) {
         double outer = sentScale;
         sentScale = scale;
         try {

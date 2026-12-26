@@ -3,6 +3,7 @@ package com.misterblusky9.pym.api.client;
 import com.misterblusky9.pym.api.Rules;
 import com.misterblusky9.pym.internal.PlacedSubLevels;
 import com.misterblusky9.pym.internal.mixin.sable.SubLevelContainerAccessor;
+import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
@@ -44,8 +45,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
@@ -68,33 +71,53 @@ public final class Mirrors {
                 || chunks.getAllKeys().stream().allMatch(key -> chunks.getCompound(key).getCompound("sections").isEmpty()))
             return null;
 
+        Map<String, Map<Integer, PalettedContainer<BlockState>>> decoded = decode(id, chunks);
+        if (decoded == null) return null;
+
         ClientSubLevel mirror = new ClientSubLevel(level, x + container.getOrigin().x, z + container.getOrigin().y,
                 new Pose3d());
         mirror.setUniqueId(id);
-        ((SubLevelContainerAccessor) container).pym$getSubLevels()[container.getIndex(x, z)] = mirror;
+        SubLevel[] slots = ((SubLevelContainerAccessor) container).pym$getSubLevels();
+        int slot = container.getIndex(x, z);
+        slots[slot] = mirror;
         OPEN.add(mirror);
 
         ClientLevelPlot target = mirror.getPlot();
         LevelLightEngine light = level.getLightEngine();
-        BoundingBox3i bounds = null;
-        Map<BlockEntity, CompoundTag> loads = new HashMap<>();
         List<ChunkPos> lit = new ArrayList<>();
-        for (String key : chunks.getAllKeys()) {
-            long packed = Long.parseLong(key);
-            ChunkPos local = new ChunkPos(ChunkPos.getX(packed), ChunkPos.getZ(packed));
-            ChunkPos global = target.toGlobal(local);
-            PlotChunkHolder holder = PlotChunkHolder.create(level, global, light,
-                    chunk(level, global, chunks.getCompound(key), light, loads));
-            target.addChunkHolder(local, holder, false);
-            lit.add(global);
-            BoundingBox3ic box = holder.getBoundingBox();
-            if (box == null) continue;
-            BoundingBox3i moved = box.move(global.getMinBlockX(), 0, global.getMinBlockZ(),
-                    new BoundingBox3i(0, 0, 0, 0, 0, 0));
-            bounds = bounds == null ? moved : bounds.expandTo(moved, bounds);
+        Map<BlockEntity, CompoundTag> loads = new HashMap<>();
+        try {
+            BoundingBox3i bounds = null;
+            for (String key : chunks.getAllKeys()) {
+                long packed = Long.parseLong(key);
+                ChunkPos local = new ChunkPos(ChunkPos.getX(packed), ChunkPos.getZ(packed));
+                ChunkPos global = target.toGlobal(local);
+                lit.add(global);
+                PlotChunkHolder holder = PlotChunkHolder.create(level, global, light,
+                        chunk(level, global, chunks.getCompound(key), decoded.get(key), light, loads));
+                target.addChunkHolder(local, holder, false);
+                BoundingBox3ic box = holder.getBoundingBox();
+                if (box == null) continue;
+                BoundingBox3i moved = box.move(global.getMinBlockX(), 0, global.getMinBlockZ(),
+                        new BoundingBox3i(0, 0, 0, 0, 0, 0));
+                bounds = bounds == null ? moved : bounds.expandTo(moved, bounds);
+            }
+            target.setBoundingBox(bounds);
+            mirror.updateRenderData();
+        } catch (RuntimeException exception) {
+            LogUtils.getLogger().error("Could not open mirror {}", id, exception);
+            OPEN.remove(mirror);
+            if (slots[slot] == mirror) slots[slot] = null;
+            for (PlotChunkHolder holder : target.getLoadedChunks()) level.unload(holder.getChunk());
+            for (ChunkPos pos : lit) {
+                for (int y = light.getMinLightSection(); y < light.getMaxLightSection(); y++) {
+                    light.queueSectionData(LightLayer.BLOCK, SectionPos.of(pos, y), null);
+                    light.queueSectionData(LightLayer.SKY, SectionPos.of(pos, y), null);
+                }
+                light.retainData(pos, false);
+            }
+            return null;
         }
-        target.setBoundingBox(bounds);
-        mirror.updateRenderData();
         loads.forEach((blockEntity, data) -> blockEntity.handleUpdateTag(data, level.registryAccess()));
         lit.forEach(light::propagateLightSources);
         light.runLightUpdates();
@@ -104,18 +127,101 @@ public final class Mirrors {
         return mirror;
     }
 
-    private static LevelChunk chunk(ClientLevel level, ChunkPos pos, CompoundTag tag, LevelLightEngine light,
+    private static @Nullable Map<String, Map<Integer, PalettedContainer<BlockState>>> decode(UUID id, CompoundTag chunks) {
+        Map<String, Map<Integer, PalettedContainer<BlockState>>> decoded = new HashMap<>();
+        for (String key : chunks.getAllKeys()) {
+            CompoundTag sectionsTag = chunks.getCompound(key).getCompound("sections");
+            Map<Integer, PalettedContainer<BlockState>> sections = new HashMap<>();
+            for (String index : sectionsTag.getAllKeys()) {
+                Optional<PalettedContainer<BlockState>> states = BLOCK_STATES
+                        .parse(NbtOps.INSTANCE, sectionsTag.getCompound(index).getCompound("block_states"))
+                        .resultOrPartial(error -> LogUtils.getLogger().warn("Mirror {} chunk {} section {}: {}",
+                                id, key, index, error));
+                if (states.isEmpty()) return null;
+                sections.put(Integer.parseInt(index), states.get());
+            }
+            decoded.put(key, sections);
+        }
+        return decoded;
+    }
+
+    public static boolean update(ClientSubLevel mirror, CompoundTag before, CompoundTag plot) {
+        if (!OPEN.contains(mirror) || mirror.isRemoved() || !(mirror.getLevel() instanceof ClientLevel level)) return false;
+        ClientSubLevelContainer container = SubLevelContainer.getContainer(level);
+        ClientLevelPlot target = mirror.getPlot();
+        if (container == null || plot.getInt("log_size") != container.getLogPlotSize()
+                || plot.getInt("plot_x") != target.plotPos.x - container.getOrigin().x
+                || plot.getInt("plot_z") != target.plotPos.z - container.getOrigin().y) return false;
+        CompoundTag chunks = plot.getCompound("chunks");
+        Map<String, Map<Integer, PalettedContainer<BlockState>>> decoded = decode(mirror.getUniqueId(), chunks);
+        if (decoded == null) return false;
+        Map<ChunkPos, Map<Integer, PalettedContainer<BlockState>>> incoming = new HashMap<>();
+        for (Map.Entry<String, Map<Integer, PalettedContainer<BlockState>>> entry : decoded.entrySet()) {
+            long packed = Long.parseLong(entry.getKey());
+            ChunkPos local = new ChunkPos(ChunkPos.getX(packed), ChunkPos.getZ(packed));
+            if (target.getChunkHolder(local) == null) {
+                if (entry.getValue().isEmpty()) continue;
+                return false;
+            }
+            incoming.put(target.toGlobal(local), entry.getValue());
+        }
+
+        BoundingBox3i bounds = null;
+        Map<BlockPos, BlockState> changes = new LinkedHashMap<>();
+        for (PlotChunkHolder holder : target.getLoadedChunks()) {
+            LevelChunk chunk = holder.getChunk();
+            ChunkPos at = chunk.getPos();
+            Map<Integer, PalettedContainer<BlockState>> sections = incoming.getOrDefault(at, Map.of());
+            for (int index = 0; index < chunk.getSectionsCount(); index++) {
+                PalettedContainer<BlockState> states = sections.get(index);
+                LevelChunkSection shown = chunk.getSection(index);
+                if (states == null && shown.hasOnlyAir()) continue;
+                int bottom = SectionPos.sectionToBlockCoord(level.getSectionYFromSectionIndex(index));
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState state = states == null ? Blocks.AIR.defaultBlockState() : states.get(x, y, z);
+                    BlockPos pos = new BlockPos(at.getMinBlockX() + x, bottom + y, at.getMinBlockZ() + z);
+                    if (shown.getBlockState(x, y, z) != state) changes.put(pos, state);
+                    if (state.isAir()) continue;
+                    BoundingBox3i cell = new BoundingBox3i(pos.getX(), pos.getY(), pos.getZ(), pos.getX(), pos.getY(), pos.getZ());
+                    bounds = bounds == null ? cell : bounds.expandTo(cell, bounds);
+                }
+            }
+        }
+        if (bounds == null) return false;
+        changes.forEach((pos, state) -> level.setServerVerifiedBlockState(pos, state, Block.UPDATE_ALL | Block.UPDATE_KNOWN_SHAPE));
+        if (!bounds.equals(target.getBoundingBox())) {
+            target.setBoundingBox(bounds);
+            mirror.onPlotBoundsChanged();
+        }
+
+        Map<BlockPos, CompoundTag> known = blockEntities(before);
+        blockEntities(plot).forEach((pos, data) -> {
+            if (!changes.containsKey(pos) && data.equals(known.get(pos))) return;
+            BlockEntity blockEntity = level.getBlockEntity(pos);
+            if (blockEntity != null) blockEntity.handleUpdateTag(data, level.registryAccess());
+        });
+        return true;
+    }
+
+    private static Map<BlockPos, CompoundTag> blockEntities(CompoundTag plot) {
+        Map<BlockPos, CompoundTag> found = new HashMap<>();
+        CompoundTag chunks = plot.getCompound("chunks");
+        for (String key : chunks.getAllKeys()) {
+            for (Tag entry : chunks.getCompound(key).getList("block_entities", Tag.TAG_COMPOUND))
+                found.put(BlockEntity.getPosFromTag((CompoundTag) entry), (CompoundTag) entry);
+        }
+        return found;
+    }
+
+    private static LevelChunk chunk(ClientLevel level, ChunkPos pos, CompoundTag tag,
+                                    Map<Integer, PalettedContainer<BlockState>> states, LevelLightEngine light,
                                     Map<BlockEntity, CompoundTag> loads) {
         LevelChunk chunk = new LevelChunk(level, pos);
         LevelChunkSection[] sections = chunk.getSections();
-        CompoundTag sectionsTag = tag.getCompound("sections");
         light.retainData(pos, true);
-        for (String key : sectionsTag.getAllKeys()) {
-            int index = Integer.parseInt(key);
-            CompoundTag section = sectionsTag.getCompound(key);
-            sections[index] = new LevelChunkSection(
-                    BLOCK_STATES.parse(NbtOps.INSTANCE, section.getCompound("block_states")).getOrThrow(),
-                    sections[index].getBiomes());
+        for (Map.Entry<Integer, PalettedContainer<BlockState>> entry : states.entrySet()) {
+            int index = entry.getKey();
+            sections[index] = new LevelChunkSection(entry.getValue(), sections[index].getBiomes());
             light.updateSectionStatus(SectionPos.of(pos, level.getSectionYFromSectionIndex(index)),
                     sections[index].hasOnlyAir());
         }

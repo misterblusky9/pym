@@ -17,6 +17,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import com.misterblusky9.pym.internal.mixin.interaction.ClipContextAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -42,6 +43,8 @@ public final class ScaleAwareBlockClip {
     private static final double TRIM_THRESHOLD_BLOCKS = 32.0D;
 
     private static final double TRIM_PADDING_BLOCKS = 2.0D;
+
+    private static final double LOADED_ONLY_BLOCKS = 512.0D;
 
     public static BlockHitResult clip(BlockGetter self, ClipContext context) {
         if (!(self instanceof Level level)) {
@@ -339,11 +342,14 @@ public final class ScaleAwareBlockClip {
             BlockGetter level,
             ClipContext context
     ) {
+        ServerLevel loadedOnly = level instanceof ServerLevel server
+                && context.getFrom().distanceToSqr(context.getTo()) > LOADED_ONLY_BLOCKS * LOADED_ONLY_BLOCKS ? server : null;
         return BlockGetter.traverseBlocks(
                 context.getFrom(),
                 context.getTo(),
                 context,
                 (ctx, pos) -> {
+                    if (loadedOnly != null && !loadedOnly.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return null;
                     BlockState blockState = level.getBlockState(pos);
                     FluidState fluidState = level.getFluidState(pos);
                     Vec3 from = ctx.getFrom();

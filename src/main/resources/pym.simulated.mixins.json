@@ -9,6 +9,7 @@
     "SimAssemblyGlueLookupMixin",
     "PlaceMergingGluePacketScaleMixin",
     "RopeScaleBoundaryMixin",
+    "RopeStrandRefusedJointMixin",
     "SwivelBearingFaceAnchorMixin",
     "SwivelBearingHostedPlateMixin",
     "SwivelBearingServoScaleMixin",

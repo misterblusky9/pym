@@ -75,8 +75,34 @@ public final class ConstraintRefresh {
                 originalConfiguration == null ? null : ConstraintConfigurations.copy(originalConfiguration)));
     }
 
+    public record Link(UUID bodyA, UUID bodyB, PhysicsConstraintConfiguration<?> configuration) {}
+
+    public static List<Link> links(Set<UUID> bodies) {
+        List<Link> links = new ArrayList<>();
+        synchronized (TRACKED) {
+            for (Tracked tracked : TRACKED) {
+                if (tracked.bodyA() == null || tracked.bodyB() == null || tracked.configuration() == null) continue;
+                if (!bodies.contains(tracked.bodyA()) || !bodies.contains(tracked.bodyB()) || !isUsable(tracked)) continue;
+                links.add(new Link(tracked.bodyA(), tracked.bodyB(), tracked.configuration()));
+            }
+        }
+        return links;
+    }
+
     public static Set<UUID> neighbours(UUID id) {
         return neighbours(null, id, false);
+    }
+
+    public static boolean anchoredToWorld(UUID id) {
+        if (id == null) return false;
+        synchronized (TRACKED) {
+            for (Tracked tracked : TRACKED) {
+                boolean anchored = id.equals(tracked.bodyA()) && tracked.bodyB() == null && tracked.rawBodyB() == null
+                        || id.equals(tracked.bodyB()) && tracked.bodyA() == null && tracked.rawBodyA() == null;
+                if (anchored && isUsable(tracked)) return true;
+            }
+        }
+        return false;
     }
 
     public static Set<UUID> conductingNeighbours(ServerSubLevelContainer container, UUID id) {

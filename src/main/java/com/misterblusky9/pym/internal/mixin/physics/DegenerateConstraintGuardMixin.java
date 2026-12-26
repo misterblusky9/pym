@@ -1,8 +1,8 @@
 package com.misterblusky9.pym.internal.mixin.physics;
 
-import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.api.PhysicsBodies;
 import com.misterblusky9.pym.internal.debug.PymTrace;
+import com.misterblusky9.pym.internal.physics.HostedBoundary;
 import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
 import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintConfiguration;
 import dev.ryanhcode.sable.api.physics.constraint.FixedConstraintConfiguration;
@@ -105,11 +105,6 @@ public abstract class DegenerateConstraintGuardMixin {
     private static boolean pym$crossesHostedBoundary(PhysicsPipelineBody body1, PhysicsPipelineBody body2) {
         ServerSubLevel a = body1 instanceof ServerSubLevel sub ? sub : null;
         ServerSubLevel b = body2 instanceof ServerSubLevel sub ? sub : null;
-        boolean hostedA = Hosted.isHosted(a);
-        boolean hostedB = Hosted.isHosted(b);
-        if (!hostedA && !hostedB) return false;
-        if (!hostedA || !hostedB) return true;
-        ServerSubLevel root = Hosted.rootOf(a);
-        return root == null || root != Hosted.rootOf(b);
+        return HostedBoundary.crosses(a, b);
     }
 }

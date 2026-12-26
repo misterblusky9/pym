@@ -8,18 +8,25 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 public final class Plots {
+    private static final Map<ResourceKey<Level>, Map<UUID, Integer>> VIEWS = new HashMap<>();
+
     public static boolean inBounds(SubLevelContainer container, int x, int z) {
         int side = 1 << container.getLogSideLength();
         return x >= 0 && z >= 0 && x < side && z < side;
@@ -71,7 +78,32 @@ public final class Plots {
             ticks += shift(chunk.getList("block_ticks", Tag.TAG_COMPOUND), delta);
             ticks += shift(chunk.getList("fluid_ticks", Tag.TAG_COMPOUND), delta);
         }
+        localiseKinetics(to, plot);
         return new int[] {blockEntities, ticks};
+    }
+
+    static void localiseKinetics(ServerLevel level, CompoundTag plot) {
+        BlockPos corner = corner(level, plot);
+        if (corner == null) return;
+        int size = 1 << (SubLevelContainer.getContainer(level).getLogPlotSize() + 4);
+        CompoundTag chunks = plot.getCompound("chunks");
+        for (String key : chunks.getAllKeys()) {
+            for (Tag entry : chunks.getCompound(key).getList("block_entities", Tag.TAG_COMPOUND)) {
+                CompoundTag blockEntity = (CompoundTag) entry;
+                CompoundTag network = blockEntity.getCompound("Network");
+                if (!network.contains("Id", Tag.TAG_LONG)) continue;
+                network.putLong("Id", localise(BlockPos.of(network.getLong("Id")), corner, size).asLong());
+                int[] source = blockEntity.getIntArray("Source");
+                if (source.length != 3) continue;
+                BlockPos local = localise(new BlockPos(source[0], source[1], source[2]), corner, size);
+                blockEntity.putIntArray("Source", new int[] {local.getX(), local.getY(), local.getZ()});
+            }
+        }
+    }
+
+    private static BlockPos localise(BlockPos pos, BlockPos corner, int size) {
+        return new BlockPos(corner.getX() + Math.floorMod(pos.getX(), size), pos.getY(),
+                corner.getZ() + Math.floorMod(pos.getZ(), size));
     }
 
     private static CompoundTag restack(CompoundTag sections, int shift, int count) {
@@ -155,6 +187,26 @@ public final class Plots {
         if (!delta.equals(Vec3i.ZERO) || from.getMinSection() != to.getMinSection())
             rebase(plot, from, to, slot[0], slot[1]);
         return delta;
+    }
+
+    public static boolean view(UUID id, CompoundTag plot, ServerLevel from, ServerLevel to) {
+        if (from == to) return true;
+        ServerSubLevelContainer target = SubLevelContainer.getContainer(to);
+        if (target == null || SubLevelContainer.getContainer(from) == null
+                || plot.getInt("log_size") != target.getLogPlotSize()) return false;
+        Map<UUID, Integer> views = VIEWS.computeIfAbsent(to.dimension(), ignored -> new HashMap<>());
+        Integer kept = views.remove(id);
+        int side = 1 << target.getLogSideLength();
+        int[] slot = free(target, kept == null ? plot.getInt("plot_x") : kept % side,
+                kept == null ? plot.getInt("plot_z") : kept / side, new HashSet<>(views.values()));
+        if (slot == null) return false;
+        views.put(id, slot[0] + slot[1] * side);
+        rebase(plot, from, to, slot[0], slot[1]);
+        return true;
+    }
+
+    static void forgetViews() {
+        VIEWS.clear();
     }
 
     public static List<List<BlockPos>> components(Collection<BlockPos> blocks) {

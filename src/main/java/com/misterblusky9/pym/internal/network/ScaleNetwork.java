@@ -17,7 +17,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import java.util.UUID;
 
 public final class ScaleNetwork {
-    private static final String PROTOCOL = "6";
+    private static final String PROTOCOL = "7";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL);
@@ -69,6 +69,12 @@ public final class ScaleNetwork {
                 ScaledSoundPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(
                         () -> com.misterblusky9.pym.internal.client.SoundPitch.accept(payload))
+        );
+        registrar.playToClient(
+                EffectScalePayload.TYPE,
+                EffectScalePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(
+                        () -> com.misterblusky9.pym.internal.client.EffectScales.accept(payload))
         );
         registrar.playToServer(
                 ScaleRequestPayload.TYPE,

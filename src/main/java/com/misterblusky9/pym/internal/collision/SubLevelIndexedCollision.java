@@ -268,6 +268,14 @@ public final class SubLevelIndexedCollision {
         LongOpenHashSet seenPositions = new LongOpenHashSet();
         Set<Region> seenRegions = new ReferenceOpenHashSet<>();
         List<Region> hits = new ArrayList<>();
+        int[] extent = mesh.extent();
+        minX = Math.max(minX, extent[0]);
+        minY = Math.max(minY, extent[1]);
+        minZ = Math.max(minZ, extent[2]);
+        maxX = Math.min(maxX, extent[3]);
+        maxY = Math.min(maxY, extent[4]);
+        maxZ = Math.min(maxZ, extent[5]);
+        if (minX > maxX || minY > maxY || minZ > maxZ) return new long[0];
         mesh.coarse(minX, minY, minZ, maxX, maxY, maxZ, seenRegions, hits);
         for (int sx = Math.floorDiv(minX, 16); sx <= Math.floorDiv(maxX, 16); sx++) {
             for (int sy = Math.floorDiv(minY, 16); sy <= Math.floorDiv(maxY, 16); sy++) {
@@ -333,15 +341,19 @@ public final class SubLevelIndexedCollision {
         Set<Region> seen = new ReferenceOpenHashSet<>();
         LongOpenHashSet visited = new LongOpenHashSet();
         List<Region> large = new ArrayList<>();
-        mesh.coarse(Mth.floor(minX), Mth.floor(lowY - 1.0), Mth.floor(minZ),
-                Mth.floor(maxX), Mth.floor(highY + 0.02), Mth.floor(maxZ), seen, large);
+        int[] extent = mesh.extent();
+        int x0 = Math.max(Mth.floor(minX), extent[0]), x1 = Math.min(Mth.floor(maxX), extent[3]);
+        int y0 = Math.max(Mth.floor(lowY - 1.0), extent[1]), y1 = Math.min(Mth.floor(highY + 0.02), extent[4]);
+        int z0 = Math.max(Mth.floor(minZ), extent[2]), z1 = Math.min(Mth.floor(maxZ), extent[5]);
+        if (x0 > x1 || y0 > y1 || z0 > z1) return false;
+        mesh.coarse(x0, y0, z0, x1, y1, z1, seen, large);
         for (Region region : large) {
             if (region.maxY >= lowY - 0.02 && region.maxY <= highY + 0.02
                     && overlaps(xs, zs, region.minX, region.minZ, region.maxX, region.maxZ)) return true;
         }
-        for (int sx = Math.floorDiv(Mth.floor(minX), 16); sx <= Math.floorDiv(Mth.floor(maxX), 16); sx++) {
-            for (int sy = Math.floorDiv(Mth.floor(lowY - 1.0), 16); sy <= Math.floorDiv(Mth.floor(highY + 0.02), 16); sy++) {
-                for (int sz = Math.floorDiv(Mth.floor(minZ), 16); sz <= Math.floorDiv(Mth.floor(maxZ), 16); sz++) {
+        for (int sx = Math.floorDiv(x0, 16); sx <= Math.floorDiv(x1, 16); sx++) {
+            for (int sy = Math.floorDiv(y0, 16); sy <= Math.floorDiv(y1, 16); sy++) {
+                for (int sz = Math.floorDiv(z0, 16); sz <= Math.floorDiv(z1, 16); sz++) {
                     Section section = mesh.sections.get(BlockPos.asLong(sx, sy, sz));
                     if (section == null) continue;
                     for (Region region : section.regions) {
@@ -612,6 +624,32 @@ public final class SubLevelIndexedCollision {
         String label = "?";
         int sectionCount;
         private List<SubLevelShape.Box> outlines;
+        private int[] extent;
+
+        int[] extent() {
+            int[] known = extent;
+            if (known != null) return known;
+            int[] e = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+                    Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+            for (long key : sections.keySet()) {
+                int x = BlockPos.getX(key) << 4, y = BlockPos.getY(key) << 4, z = BlockPos.getZ(key) << 4;
+                grow(e, x, y, z, x + 15, y + 15, z + 15);
+            }
+            for (Region region : regions) {
+                grow(e, region.minX, region.minY, region.minZ, region.maxX, region.maxY, region.maxZ);
+            }
+            extent = e;
+            return e;
+        }
+
+        private static void grow(int[] e, int x0, int y0, int z0, int x1, int y1, int z1) {
+            e[0] = Math.min(e[0], x0);
+            e[1] = Math.min(e[1], y0);
+            e[2] = Math.min(e[2], z0);
+            e[3] = Math.max(e[3], x1);
+            e[4] = Math.max(e[4], y1);
+            e[5] = Math.max(e[5], z1);
+        }
 
         int colliders() {
             return regions.size() + fullBlocks.size() + otherBlocks.size();

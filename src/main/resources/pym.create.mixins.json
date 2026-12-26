@@ -11,6 +11,7 @@
     "ContinuousOBBManifoldScaleMixin",
     "ContraptionInteractionPacketScaleMixin",
     "SchematicPrinterPlotChunksMixin",
+    "DeployerFrameMixin",
     "SchematicPlacePacketScaleMixin",
     "SchematicPrinterErrorAccessor",
     "SchematicLoadScaleMixin",
@@ -42,7 +43,8 @@
     "DeployToolGridMixin",
     "DeployToolOutlineScaleMixin",
     "AirFlowParticleWorldMotionMixin",
-    "AirParticleWorldMotionMixin"
+    "AirParticleWorldMotionMixin",
+    "MirrorSuperGlueLookupMixin"
   ],
   "injectors": {
     "defaultRequire": 0

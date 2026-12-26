@@ -102,6 +102,10 @@ dependencies {
     compileOnly "maven.modrinth:VeDZqxHa:UFlwCsft"
     compileOnly "maven.modrinth:I3mWDgfy:7VQ9pGev"
     compileOnly "maven.modrinth:9eGKb6K1:2s7zUspF"
+    compileOnly "maven.modrinth:GWp4jCJj:bOiDu0LS"
+    compileOnly "maven.modrinth:B3pb093D:hZ6B2Z0x"
+    createtestRuntimeOnly "maven.modrinth:GWp4jCJj:bOiDu0LS"
+    createtestRuntimeOnly "maven.modrinth:B3pb093D:hZ6B2Z0x"
 
     compileOnly(annotationProcessor("com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.3"))
     implementation(jarJar("com.github.bawnorton.mixinsquared:mixinsquared-neoforge:0.3.3"))

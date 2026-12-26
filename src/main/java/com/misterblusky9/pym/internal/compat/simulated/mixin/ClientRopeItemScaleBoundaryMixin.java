@@ -2,7 +2,9 @@ package com.misterblusky9.pym.internal.compat.simulated.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.misterblusky9.pym.api.client.Mirrors;
 import com.misterblusky9.pym.internal.compat.simulated.SimulatedRopeScaleBoundary;
+import dev.ryanhcode.sable.Sable;
 import dev.simulated_team.simulated.content.blocks.rope.RopeStrandHolderBehavior;
 import dev.simulated_team.simulated.content.items.rope.RopeItem.RopeItem;
 import dev.simulated_team.simulated.index.SimDataComponents;
@@ -48,6 +50,8 @@ public abstract class ClientRopeItemScaleBoundaryMixin {
             RopeStrandHolderBehavior target = RopeItem.getRopeHolder(level, hitBlock);
             if (first == null || target == null) return true;
 
+            if (Mirrors.isMirror(Sable.HELPER.getContaining(level, firstBlock))
+                    != Mirrors.isMirror(Sable.HELPER.getContaining(level, hitBlock))) return false;
             return SimulatedRopeScaleBoundary.canConnect(level, first, target);
         }
 

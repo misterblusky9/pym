@@ -1,6 +1,7 @@
 package com.misterblusky9.pym.api;
 
 import com.misterblusky9.pym.internal.extension.PymExtensions;
+import com.misterblusky9.pym.internal.physics.ConstraintRefresh;
 import com.misterblusky9.pym.internal.scale.Resizer;
 import com.misterblusky9.pym.internal.scale.SubLevelParentage;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -24,6 +25,14 @@ public final class Connections {
     public boolean isJoinedToAnother(ServerSubLevel subLevel) {
         if (subLevel == null) return false;
         return SubLevelParentage.isJoinedToAnother(ServerSubLevelContainer.getContainer(subLevel.getLevel()), subLevel);
+    }
+
+    public Set<UUID> neighbours(ServerSubLevel subLevel) {
+        return subLevel == null ? Set.of() : ConstraintRefresh.neighbours(subLevel.getUniqueId());
+    }
+
+    public boolean isAnchoredToWorld(ServerSubLevel subLevel) {
+        return subLevel != null && ConstraintRefresh.anchoredToWorld(subLevel.getUniqueId());
     }
 
     public Set<UUID> coupled(SubLevel subLevel) {

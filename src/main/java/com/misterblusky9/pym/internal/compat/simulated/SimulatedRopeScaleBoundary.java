@@ -1,6 +1,8 @@
 package com.misterblusky9.pym.internal.compat.simulated;
 
+import com.misterblusky9.pym.api.Detached;
 import com.misterblusky9.pym.api.Pym;
+import com.misterblusky9.pym.internal.physics.HostedBoundary;
 import com.misterblusky9.pym.internal.scale.PlotBlockEntities;
 import com.misterblusky9.pym.api.ScaleBounds;
 import dev.ryanhcode.sable.Sable;
@@ -10,6 +12,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.simulated_team.simulated.content.blocks.rope.RopeStrandHolderBehavior;
 import dev.simulated_team.simulated.content.blocks.rope.RopeStrandHolderBlockEntity;
 import dev.simulated_team.simulated.content.blocks.rope.strand.server.RopeAttachment;
+import dev.simulated_team.simulated.content.blocks.rope.strand.server.RopeAttachmentPoint;
 import dev.simulated_team.simulated.content.blocks.rope.strand.server.ServerRopeStrand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -25,6 +28,7 @@ public final class SimulatedRopeScaleBoundary {
             RopeStrandHolderBehavior end
     ) {
         if (level == null || start == null || end == null) return false;
+        if (leavesBuild(bodyAt(level, start), bodyAt(level, end))) return false;
 
         Double startScale = scaleAt(level, start.getAttachmentPoint());
         Double endScale = scaleAt(level, end.getAttachmentPoint());
@@ -77,6 +81,34 @@ public final class SimulatedRopeScaleBoundary {
         }
 
         return false;
+    }
+
+    public static boolean leavesBuild(ServerLevel level, ServerRopeStrand strand) {
+        ServerSubLevelContainer container = ServerSubLevelContainer.getContainer(level);
+        if (container == null) return false;
+
+        RopeAttachment start = strand.getAttachment(RopeAttachmentPoint.START);
+        RopeAttachment end = strand.getAttachment(RopeAttachmentPoint.END);
+        if (start == null || end == null) return false;
+
+        ServerSubLevel first = bodyOf(container, start.subLevelID());
+        ServerSubLevel second = bodyOf(container, end.subLevelID());
+        if (first == null && start.subLevelID() != null || second == null && end.subLevelID() != null) return false;
+        return leavesBuild(first, second);
+    }
+
+    private static boolean leavesBuild(ServerSubLevel first, ServerSubLevel second) {
+        return Detached.isDetached(first) != Detached.isDetached(second) || HostedBoundary.crosses(first, second);
+    }
+
+    private static ServerSubLevel bodyOf(ServerSubLevelContainer container, UUID id) {
+        if (id == null) return null;
+        ServerSubLevel body = container.getSubLevel(id) instanceof ServerSubLevel live ? live : Detached.find(id);
+        return body == null || body.isRemoved() ? null : body;
+    }
+
+    private static ServerSubLevel bodyAt(Level level, RopeStrandHolderBehavior holder) {
+        return Sable.HELPER.getContaining(level, holder.getAttachmentPoint()) instanceof ServerSubLevel body ? body : null;
     }
 
     private static Double scaleAt(Level level, Vec3 point) {

@@ -3,6 +3,7 @@ package com.misterblusky9.pym.internal.mixin.client;
 import com.misterblusky9.pym.internal.client.ParticleEmitterSource;
 import com.misterblusky9.pym.internal.client.ParticleMotionScale;
 import com.misterblusky9.pym.internal.client.ParticleScalePolicy;
+import com.misterblusky9.pym.internal.client.WornParticles;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.mixinterface.particle.ParticleExtension;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -13,6 +14,7 @@ import net.minecraft.client.particle.TerrainParticle;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -40,6 +42,12 @@ public abstract class ParticleSpawnScaleMixin {
         ParticleMotionScale.Carrier state = (ParticleMotionScale.Carrier) particle;
         if (!state.pym$isInitialized() || state.pym$isApplied()) return;
         state.pym$setApplied(true);
+        pym$scaleProjected(particle, state);
+        WornParticles.release(particle);
+    }
+
+    @Unique
+    private static void pym$scaleProjected(Particle particle, ParticleMotionScale.Carrier state) {
         double emitter = state.pym$getEmissionScale();
         ParticleExtension extension = (ParticleExtension) particle;
         extension.sable$initialKickOut();

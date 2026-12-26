@@ -1,11 +1,15 @@
 package com.misterblusky9.pym.internal.physics;
 
+import com.misterblusky9.pym.api.Hosted;
+
 import com.misterblusky9.pym.internal.debug.PymTrace;
+import com.misterblusky9.pym.internal.scale.ScaleState;
 import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
@@ -32,6 +36,11 @@ public final class RapierBridge {
     private static final Method SET_LOCAL_BOUNDS;
     private static final Method SET_CENTER_OF_MASS;
     private static final Method SET_MASS_PROPERTIES_FROM;
+    private static final Method GET_POSE;
+    private static final Method TELEPORT_OBJECT;
+    private static final Method GET_LINEAR_VELOCITY;
+    private static final Method GET_ANGULAR_VELOCITY;
+    private static final Method ADD_LINEAR_ANGULAR_VELOCITIES;
     private static final Method COLLIDER_HANDLE;
     private static final Method COLLIDER_ADD_BOX;
     private static final java.lang.reflect.Constructor<?> COLLIDER_OF_HANDLE;
@@ -51,6 +60,11 @@ public final class RapierBridge {
             SET_LOCAL_BOUNDS = find(RAPIER_3D, "setLocalBounds", 8);
             SET_CENTER_OF_MASS = find(RAPIER_3D, "setCenterOfMass", 5);
             SET_MASS_PROPERTIES_FROM = find(RAPIER_3D, "setMassPropertiesFrom", 3);
+            GET_POSE = find(RAPIER_3D, "getPose", 3);
+            TELEPORT_OBJECT = find(RAPIER_3D, "teleportObject", 9);
+            GET_LINEAR_VELOCITY = find(RAPIER_3D, "getLinearVelocity", 3);
+            GET_ANGULAR_VELOCITY = find(RAPIER_3D, "getAngularVelocity", 3);
+            ADD_LINEAR_ANGULAR_VELOCITIES = find(RAPIER_3D, "addLinearAngularVelocities", 9);
 
             Class<?> colliderClass = Class.forName("dev.ryanhcode.sable.physics.impl.rapier.collider.RapierVoxelColliderData");
             COLLIDER_HANDLE = colliderClass.getMethod("handle");
@@ -307,12 +321,50 @@ public final class RapierBridge {
             if (updateCenterOfMass) {
                 SET_CENTER_OF_MASS.invoke(null, scene, id, center.x(), center.y(), center.z());
             }
-            SET_MASS_PROPERTIES_FROM.invoke(
-                    null, scene, id, new ScaledMassData(raw, scale, CoupledMass.solverFloor(subLevel), CoupledMass.solverInertiaFloor(subLevel)));
+            SET_MASS_PROPERTIES_FROM.invoke(null, scene, id, Hosted.solverMass(subLevel,
+                    new ScaledMassData(raw, scale, CoupledMass.solverFloor(subLevel), CoupledMass.solverInertiaFloor(subLevel))));
             if (subLevel.getUniqueId() != null) SYNCED_MASS.put(subLevel.getUniqueId(), new SyncedMass(id, scale));
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Failed to sync scaled Sable Rapier mass properties", exception);
         }
+    }
+
+    public static double @Nullable [] physicalState(ServerSubLevel subLevel) {
+        try {
+            long scene = sceneHandle(subLevel.getLevel());
+            int id = bodyId(subLevel);
+            if (scene == NO_SCENE || id == NO_BODY) return null;
+            double[] pose = new double[7];
+            double[] linear = new double[3];
+            double[] angular = new double[3];
+            GET_POSE.invoke(null, scene, id, pose);
+            GET_LINEAR_VELOCITY.invoke(null, scene, id, linear);
+            GET_ANGULAR_VELOCITY.invoke(null, scene, id, angular);
+            return new double[] {pose[0], pose[1], pose[2], pose[3], pose[4], pose[5], pose[6],
+                    linear[0], linear[1], linear[2], angular[0], angular[1], angular[2]};
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Failed to read Sable Rapier body state", exception);
+        }
+    }
+
+    public static void settle(ServerSubLevel subLevel, Vector3dc position, Quaterniondc orientation, double[] state) {
+        try {
+            long scene = sceneHandle(subLevel.getLevel());
+            int id = bodyId(subLevel);
+            if (scene == NO_SCENE || id == NO_BODY) return;
+            Quaterniond unit = new Quaterniond(orientation).normalize();
+            TELEPORT_OBJECT.invoke(null, scene, id, position.x(), position.y(), position.z(),
+                    unit.x(), unit.y(), unit.z(), unit.w());
+            ADD_LINEAR_ANGULAR_VELOCITIES.invoke(null, scene, id, -state[7], -state[8], -state[9],
+                    -state[10], -state[11], -state[12], false);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Failed to settle Sable Rapier body", exception);
+        }
+    }
+
+    public static void resyncMass(ServerSubLevel subLevel) {
+        if (!isLive(subLevel)) return;
+        syncMassProperties(subLevel, ScaleState.getServerScale(subLevel), false);
     }
 
     public static double syncedMassScale(ServerSubLevel subLevel, double fallback) {

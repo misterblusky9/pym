@@ -1,5 +1,8 @@
 package com.misterblusky9.pym.api;
 
+import com.misterblusky9.pym.internal.config.PymConfig;
+import com.misterblusky9.pym.internal.physics.AnchoredMassData;
+import com.misterblusky9.pym.internal.physics.ConstraintConfigurations;
 import com.misterblusky9.pym.internal.physics.ConstraintRefresh;
 import com.misterblusky9.pym.internal.physics.InternalForceScaleContext;
 import com.misterblusky9.pym.internal.physics.RapierBridge;
@@ -9,8 +12,13 @@ import com.misterblusky9.pym.internal.scale.ScaleState;
 import com.mojang.logging.LogUtils;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
 import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
+import dev.ryanhcode.sable.api.physics.constraint.FixedConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.constraint.RotaryConstraintConfiguration;
+import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -32,6 +40,7 @@ import org.joml.Vector3dc;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -82,6 +91,10 @@ public final class Hosted {
     private static final Map<ServerSubLevel, Anchor> ANCHORS = new IdentityHashMap<>();
     private static final Set<ServerSubLevel> GHOSTS = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<UUID> BROKEN = new HashSet<>();
+    private static final Map<ServerSubLevel, AnchorError> SLIPS = new IdentityHashMap<>();
+    private static final double SLIP = 1.0E-4D;
+    private static final double TURN = 1.0E-4D;
+    private static final double REST = 1.0E-6D;
 
     public static void wearables(Function<ServerPlayer, List<ServerSubLevel>> resolver,
                                  BiConsumer<ServerSubLevel, ServerSubLevel> onReplaced,
@@ -358,7 +371,7 @@ public final class Hosted {
                 .add(new Matrix3d(d).mul(new Matrix3d(moments.drag()).transpose()))
                 .add(new Matrix3d(d).mul(air.drag()).mul(d));
         double scale = frameScale(root);
-        double cube = scale * scale * scale;
+        double cube = scale * scale * scale / froudeSpeed(root);
         return new AeroMoment(drag.scale(cube), lift.mul(cube), spin.scale(cube));
     }
 
@@ -417,7 +430,7 @@ public final class Hosted {
         Aero air = AERO.get(root);
         if (air == null) return new Aero(new Matrix3d().zero(), new Vector3d());
         double scale = frameScale(root);
-        double cube = scale * scale * scale;
+        double cube = scale * scale * scale / froudeSpeed(root);
         return new Aero(new Matrix3d(air.drag()).scale(cube), new Vector3d(air.lift()).mul(cube));
     }
 
@@ -427,6 +440,7 @@ public final class Hosted {
         Quaterniond frame = frameRotation(root);
         double scale = frameScale(root);
         double cube = scale * scale * scale;
+        double speed = froudeSpeed(root);
         List<Thrust> shown = new ArrayList<>(flows.size());
         for (Thrust flow : flows.values()) {
             Vector3d impulse = new Vector3d(flow.impulse());
@@ -436,7 +450,7 @@ public final class Hosted {
                 frame.transform(direction);
             }
             Vector3d position = new Vector3d(flow.position()).add(root.logicalPose().position());
-            shown.add(new Thrust(impulse.mul(cube), direction, flow.airflow(), position));
+            shown.add(new Thrust(impulse.mul(cube), direction, flow.airflow() * speed, position));
         }
         return shown;
     }
@@ -484,6 +498,13 @@ public final class Hosted {
         return shown == null ? 1.0D : shown.scale().x() / ScaleState.getServerScale(root);
     }
 
+    private static double froudeSpeed(ServerSubLevel root) {
+        double scale = 1.0D;
+        if (PymConfig.toyAerodynamics()) for (ServerPlayer player : root.getLevel().players())
+            if (wornBy(root, player)) scale = Pym.entities().scaleOf(player);
+        return ScaleBounds.isValid(scale) && Math.abs(scale - 1.0D) > ScaleBounds.EPSILON ? Math.sqrt(scale) : 1.0D;
+    }
+
     private static void show(ServerSubLevel subLevel) {
         Pose3d shown = presented(subLevel);
         if (shown == null) return;
@@ -516,9 +537,12 @@ public final class Hosted {
         UUID id = detached.getUniqueId();
         Pose3d worn = new Pose3d(detached.logicalPose());
         Map<ServerSubLevel, Pose3d> riders = new LinkedHashMap<>();
+        Map<ServerSubLevel, Audience> audiences = new IdentityHashMap<>();
+        Audience watching = Audience.of(detached);
         for (ServerSubLevel child : Detached.children(detached)) {
             Pose3d link = Detached.relative(child);
             if (link == null) continue;
+            Audience audience = Audience.of(child);
             child.logicalPose().set(Detached.compose(worn, link));
             ServerSubLevel rider = Detached.release(child);
             if (rider == null) {
@@ -527,6 +551,7 @@ public final class Hosted {
                 return null;
             }
             riders.put(rider, link);
+            audiences.put(rider, audience);
         }
         for (ServerSubLevel rider : riders.keySet()) {
             if (rider.getMassTracker().getCenterOfMass() != null) continue;
@@ -562,6 +587,7 @@ public final class Hosted {
         root.updateLastPose();
         root.updateBoundingBox();
         ROOTS.put(root, anchor(root, site, centre, new Quaterniond()));
+        hold(root);
         PRESENTED.put(root, worn);
         Pose3d rootPose = scaled(root);
         Set<ServerSubLevel> adopted = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -590,8 +616,21 @@ public final class Hosted {
             rider.updateLastPose();
             rider.updateBoundingBox();
         }
+        watching.follow(root);
+        audiences.forEach((rider, audience) -> audience.follow(rider));
         replaced.accept(detached, root);
         return root;
+    }
+
+    private record Audience(Set<UUID> players, BoundingBox3i bounds) {
+        static Audience of(ServerSubLevel body) {
+            return new Audience(Set.copyOf(body.getTrackingPlayers()), new BoundingBox3i(body.lastNetworkedBoundingBox()));
+        }
+
+        void follow(ServerSubLevel body) {
+            body.getTrackingPlayers().addAll(players);
+            body.lastNetworkedBoundingBox().set(bounds);
+        }
     }
 
     private static void restore(ServerSubLevel released, ServerSubLevel parent, Pose3d relative) {
@@ -606,6 +645,9 @@ public final class Hosted {
         if (joint == null || root.isRemoved()) return null;
         long scene = RapierBridge.sceneHandle(root.getLevel());
         RapierBridge.removeConstraint(scene, joint);
+        ANCHORS.remove(root);
+        SLIPS.remove(root);
+        RapierBridge.resyncMass(root);
         for (ServerSubLevel rider : RIDERS.getOrDefault(root, Set.of())) unpin(scene, rider);
         Pose3d shown = PRESENTED.get(root);
         Map<ServerSubLevel, Pose3d> relatives = new LinkedHashMap<>();
@@ -620,7 +662,6 @@ public final class Hosted {
         }
         ServerSubLevel detached = Detached.adopt(root);
         ROOTS.remove(root);
-        ANCHORS.remove(root);
         PRESENTED.remove(root);
         PHYSICAL.remove(root);
         MOTION.remove(root);
@@ -754,12 +795,94 @@ public final class Hosted {
         MOVED.clear();
         PINS.keySet().removeIf(ServerSubLevel::isRemoved);
         ANCHORS.keySet().removeIf(ServerSubLevel::isRemoved);
+        SLIPS.keySet().retainAll(ANCHORS.keySet());
+        for (ServerSubLevel body : List.copyOf(ANCHORS.keySet())) if (anchored(body)) settle(body);
+    }
+
+    public static boolean anchored(@Nullable SubLevel subLevel) {
+        return subLevel instanceof ServerSubLevel body && ANCHORS.containsKey(body)
+                && (ROOTS.containsKey(body) || PINS.containsKey(body));
+    }
+
+    public static MassData solverMass(ServerSubLevel subLevel, MassData data) {
+        return anchored(subLevel) ? new AnchoredMassData(data) : data;
+    }
+
+    public static @Nullable AnchorError anchorError(ServerSubLevel body) {
+        return SLIPS.get(body);
+    }
+
+    public static List<JointError> jointErrors(ServerSubLevel root) {
+        if (!ROOTS.containsKey(root)) return List.of();
+        Map<UUID, ServerSubLevel> bodies = new HashMap<>();
+        bodies.put(root.getUniqueId(), root);
+        for (ServerSubLevel member : members(root)) bodies.put(member.getUniqueId(), member);
+        List<JointError> errors = new ArrayList<>();
+        for (ConstraintRefresh.Link link : ConstraintRefresh.links(bodies.keySet())) {
+            ServerSubLevel first = bodies.get(link.bodyA());
+            ServerSubLevel second = bodies.get(link.bodyB());
+            PhysicsConstraintConfiguration<?> configuration = link.configuration();
+            if (!(configuration instanceof RotaryConstraintConfiguration)
+                    && !(configuration instanceof FixedConstraintConfiguration)) continue;
+            Pose3d a = physical(first);
+            Pose3d b = physical(second);
+            double gap = physicalPoint(first, a, new Vector3d(ConstraintConfigurations.pos1(configuration)))
+                    .distance(physicalPoint(second, b, new Vector3d(ConstraintConfigurations.pos2(configuration))));
+            double axis = Double.NaN;
+            if (configuration instanceof RotaryConstraintConfiguration rotary) {
+                Vector3d one = a.orientation().transform(new Vector3d(rotary.normal1())).normalize();
+                Vector3d two = b.orientation().transform(new Vector3d(rotary.normal2())).normalize();
+                axis = Math.acos(Math.max(-1.0D, Math.min(1.0D, one.dot(two))));
+            }
+            errors.add(new JointError(link.bodyA(), link.bodyB(), gap, axis));
+        }
+        return errors;
+    }
+
+    private static void hold(ServerSubLevel body) {
+        if (body.isRemoved()) return;
+        RapierBridge.resyncMass(body);
+        settle(body);
+        SLIPS.remove(body);
+    }
+
+    private static void settle(ServerSubLevel body) {
+        Anchor anchor = ANCHORS.get(body);
+        if (anchor == null || body.isRemoved() || !RapierBridge.isLive(body)) return;
+        double[] state = RapierBridge.physicalState(body);
+        if (state == null) return;
+        double scale = ScaleState.getServerScale(body);
+        if (!Double.isFinite(scale) || scale <= 0.0D) scale = 1.0D;
+        Vector3d arm = new Vector3d(anchor.plot()).sub(body.logicalPose().rotationPoint()).mul(scale);
+        Quaterniond orientation = new Quaterniond(state[3], state[4], state[5], state[6]).normalize();
+        Vector3d point = orientation.transform(new Vector3d(arm)).add(state[0], state[1], state[2]);
+        double distance = point.distance(anchor.world());
+        Quaterniond turn = new Quaterniond(anchor.orientation()).conjugate().mul(orientation).normalize();
+        double angle = 2.0D * Math.acos(Math.min(1.0D, Math.abs(turn.w())));
+        double speed = Math.sqrt(state[7] * state[7] + state[8] * state[8] + state[9] * state[9]);
+        double spin = Math.sqrt(state[10] * state[10] + state[11] * state[11] + state[12] * state[12]);
+        AnchorError error = new AnchorError(distance, angle, speed, spin);
+        if (!error.finite()) return;
+        SLIPS.put(body, error);
+        if (distance <= SLIP && angle <= TURN && speed <= REST && spin <= REST) return;
+        Quaterniond held = new Quaterniond(anchor.orientation()).normalize();
+        Vector3d position = held.transform(new Vector3d(arm)).negate().add(anchor.world());
+        RapierBridge.settle(body, position, held, state);
+        Pose3d physical = PHYSICAL.get(body);
+        if (physical != null) {
+            physical.position().set(position);
+            physical.orientation().set(held);
+        }
+    }
+
+    public static boolean adoptable(ServerSubLevel root, ServerSubLevel body) {
+        return ROOTS.containsKey(root) && PRESENTED.containsKey(root) && body != root && !body.isRemoved()
+                && rootOf(body) == null && !Detached.isDetached(body) && body.getLevel() == root.getLevel()
+                && body.getMassTracker().getCenterOfMass() != null;
     }
 
     public static boolean adopt(ServerSubLevel root, ServerSubLevel body) {
-        if (!ROOTS.containsKey(root) || !PRESENTED.containsKey(root) || body == root || body.isRemoved()
-                || rootOf(body) != null || Detached.isDetached(body) || body.getLevel() != root.getLevel()
-                || body.getMassTracker().getCenterOfMass() == null) return false;
+        if (!adoptable(root, body)) return false;
         Vector3d position = new Vector3d(body.logicalPose().position());
         Quaterniond orientation = new Quaterniond(body.logicalPose().orientation());
         ServerSubLevelContainer container = SubLevelContainer.getContainer(body.getLevel());
@@ -772,6 +895,50 @@ public final class Hosted {
         show(body);
         body.updateLastPose();
         body.updateBoundingBox();
+        reconcilePins(root);
+        return true;
+    }
+
+    public static boolean release(Collection<ServerSubLevel> parts) {
+        if (parts.isEmpty()) return false;
+        ServerSubLevel root = rootOf(parts.iterator().next());
+        if (root == null || !PRESENTED.containsKey(root)) return false;
+        Set<UUID> leaving = new HashSet<>();
+        for (ServerSubLevel part : parts) {
+            if (part == root || part.isRemoved() || rootOf(part) != root) return false;
+            leaving.add(part.getUniqueId());
+        }
+        for (ServerSubLevel part : parts) {
+            if (!leaving.containsAll(ConstraintRefresh.neighbours(part.getUniqueId()))) return false;
+        }
+        PhysicsPipeline pipeline = SubLevelPhysicsSystem.require(root.getLevel()).getPipeline();
+        long scene = RapierBridge.sceneHandle(root.getLevel());
+        Map<ServerSubLevel, Freed> freed = new LinkedHashMap<>();
+        for (ServerSubLevel part : parts) {
+            freed.put(part, new Freed(presented(part), ScaleState.getServerScale(part) * frameScale(root),
+                    new Vector3d(pipeline.getLinearVelocity(part, new Vector3d())),
+                    new Vector3d(pipeline.getAngularVelocity(part, new Vector3d()))));
+        }
+        Set<ServerSubLevel> riders = RIDERS.get(root);
+        for (ServerSubLevel part : parts) {
+            unpin(scene, part);
+            if (riders != null) riders.remove(part);
+            MEMBERS.remove(part);
+            PHYSICAL.remove(part);
+            BROKEN.remove(part.getUniqueId());
+        }
+        freed.forEach((part, state) -> {
+            pipeline.teleport(part, state.shown().position(), state.shown().orientation());
+            part.logicalPose().position().set(state.shown().position());
+            part.logicalPose().orientation().set(state.shown().orientation());
+            pipeline.resetVelocity(part);
+            pipeline.addLinearAndAngularVelocity(part, state.linear(), state.angular());
+            if (!ScaleBounds.same(state.scale(), ScaleState.getServerScale(part)))
+                Pym.resize().request(part).scaleTo(state.scale()).immediate().submit();
+            part.updateLastPose();
+            part.updateBoundingBox();
+            part.getTrackingPlayers().clear();
+        });
         reconcilePins(root);
         return true;
     }
@@ -794,6 +961,7 @@ public final class Hosted {
         starts.add(root);
         starts.addAll(all);
         long scene = RapierBridge.sceneHandle(root.getLevel());
+        Map<UUID, Set<UUID>> rigid = rigidLinks(byId.keySet());
         for (ServerSubLevel start : starts) {
             if (!visited.add(start.getUniqueId())) continue;
             List<ServerSubLevel> component = new ArrayList<>();
@@ -813,10 +981,30 @@ public final class Hosted {
                 if (!PINS.containsKey(keep)) pin(keep);
                 if (!PINS.containsKey(keep)) continue;
             }
+            Set<UUID> held = new HashSet<>();
+            Deque<UUID> spread = new ArrayDeque<>();
+            UUID base = keep == null ? root.getUniqueId() : keep.getUniqueId();
+            held.add(base);
+            spread.add(base);
+            while (!spread.isEmpty()) {
+                for (UUID id : rigid.getOrDefault(spread.removeFirst(), Set.of())) if (held.add(id)) spread.add(id);
+            }
             for (ServerSubLevel member : component) {
-                if (member != keep && member != root) unpin(scene, member);
+                if (member == keep || member == root) continue;
+                if (held.contains(member.getUniqueId())) pin(member);
+                else unpin(scene, member);
             }
         }
+    }
+
+    private static Map<UUID, Set<UUID>> rigidLinks(Set<UUID> bodies) {
+        Map<UUID, Set<UUID>> rigid = new HashMap<>();
+        for (ConstraintRefresh.Link link : ConstraintRefresh.links(bodies)) {
+            if (!(link.configuration() instanceof FixedConstraintConfiguration)) continue;
+            rigid.computeIfAbsent(link.bodyA(), ignored -> new HashSet<>()).add(link.bodyB());
+            rigid.computeIfAbsent(link.bodyB(), ignored -> new HashSet<>()).add(link.bodyA());
+        }
+        return rigid;
     }
 
     private static void pin(ServerSubLevel rider) {
@@ -826,6 +1014,7 @@ public final class Hosted {
         Pose3d pose = scaled(rider);
         Vector3d world = pose.transformPosition(new Vector3d(mass));
         PINS.put(rider, anchor(rider, world, mass, pose.orientation()));
+        hold(rider);
     }
 
     private static long anchor(ServerSubLevel body, Vector3dc world, Vector3dc plot, Quaterniondc orientation) {
@@ -841,12 +1030,17 @@ public final class Hosted {
         pins.put(body, RapierBridge.pinToWorld(body, anchor.world(), ScaleFrame.toBodyMetric(body, anchor.plot()),
                 anchor.orientation()));
         RapierBridge.removeConstraint(RapierBridge.sceneHandle(body.getLevel()), stale);
+        hold(body);
     }
 
     private static void unpin(long scene, ServerSubLevel rider) {
         Long pin = PINS.remove(rider);
         ANCHORS.remove(rider);
-        if (pin != null && !rider.isRemoved()) RapierBridge.removeConstraint(scene, pin);
+        SLIPS.remove(rider);
+        if (pin != null && !rider.isRemoved()) {
+            RapierBridge.removeConstraint(scene, pin);
+            RapierBridge.resyncMass(rider);
+        }
     }
 
     public static void stopped(ServerStoppedEvent event) {
@@ -870,11 +1064,22 @@ public final class Hosted {
         RIDERS.clear();
         PINS.clear();
         ANCHORS.clear();
+        SLIPS.clear();
         GHOSTS.clear();
         BROKEN.clear();
     }
 
+    private record Freed(Pose3d shown, double scale, Vector3d linear, Vector3d angular) {}
+
     private record Anchor(Vector3d plot, Vector3d world, Quaterniond orientation) {}
+
+    public record AnchorError(double distance, double angle, double speed, double spin) {
+        public boolean finite() {
+            return Double.isFinite(distance) && Double.isFinite(angle) && Double.isFinite(speed) && Double.isFinite(spin);
+        }
+    }
+
+    public record JointError(UUID first, UUID second, double gap, double axis) {}
 
     public record Thrust(Vector3d impulse, Vector3d airflowDirection, double airflow, Vector3d position) {}
 

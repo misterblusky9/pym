@@ -60,6 +60,7 @@ public abstract class HostedFrameMixin {
     @WrapMethod(method = "addLinearAndAngularVelocity", remap = false)
     private void pym$physicalVelocity(PhysicsPipelineBody body, Vector3dc linear, Vector3dc angular,
                                       Operation<Void> original) {
+        if (Hosted.anchored(body instanceof ServerSubLevel anchored ? anchored : null)) return;
         Quaterniond frame = Hosted.frameRotation(body instanceof ServerSubLevel subLevel ? subLevel : null);
         if (frame == null) {
             original.call(body, linear, angular);

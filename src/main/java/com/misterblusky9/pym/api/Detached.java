@@ -6,6 +6,7 @@ import com.misterblusky9.pym.internal.scale.ScalePersistence;
 import com.misterblusky9.pym.internal.scale.ScaleState;
 import com.misterblusky9.pym.internal.mixin.sable.ServerChunkCacheAccessor;
 import com.misterblusky9.pym.internal.mixin.sable.SubLevelContainerAccessor;
+import com.misterblusky9.pym.internal.physics.PlotTickOrder;
 import com.mojang.logging.LogUtils;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 public final class Detached {
     private static final Set<ServerSubLevel> OPEN = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -56,6 +58,7 @@ public final class Detached {
     private static final Set<ServerSubLevel> BROKEN = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Map<ServerSubLevel, Link> LINKS = new LinkedHashMap<>();
     private static final Set<UUID> ADOPTING = new HashSet<>();
+    private static Function<ServerSubLevel, @Nullable BlockPos> held = part -> null;
 
     private record Link(ServerSubLevel parent, Pose3d relative) {}
 
@@ -76,6 +79,7 @@ public final class Detached {
         }
 
         ServerSubLevel detached = attach(level, container, id, x, z);
+        Plots.localiseKinetics(level, plot);
         detached.getPlot().load(plot);
         detached.updateLastPose();
         detached.lastNetworkedBoundingBox().set(detached.getPlot().getBoundingBox());
@@ -171,6 +175,10 @@ public final class Detached {
         return ANCHORS.get(server);
     }
 
+    public static void held(Function<ServerSubLevel, @Nullable BlockPos> by) {
+        held = by;
+    }
+
     public static void broke(ServerSubLevel detached) {
         if (OPEN.contains(detached)) BROKEN.add(detached);
     }
@@ -257,6 +265,7 @@ public final class Detached {
 
     public static CompoundTag mirrorPlot(ServerSubLevel subLevel) {
         CompoundTag plot = subLevel.getPlot().save();
+        plot.remove(PlotTickOrder.ORDER);
         ServerLevel level = subLevel.getLevel();
         CompoundTag chunks = plot.getCompound("chunks");
         for (String key : chunks.getAllKeys()) {
@@ -404,6 +413,7 @@ public final class Detached {
         BROKEN.clear();
         LINKS.clear();
         ADOPTING.clear();
+        Plots.forgetViews();
     }
 
     public static void discard(ServerSubLevel detached) {
@@ -461,8 +471,13 @@ public final class Detached {
         BlockPos anchor = anchor(detached);
         ServerLevel level = detached.getLevel();
         List<List<BlockPos>> parts = parts(detached);
+        BlockPos holding = anchor != null || parts.size() < 2 ? null : held.apply(detached);
         List<BlockPos> kept = null;
         for (List<BlockPos> part : parts) {
+            if (holding != null && part.contains(holding)) {
+                kept = part;
+                break;
+            }
             if (anchor != null ? part.contains(anchor) : kept == null || part.size() > kept.size()) kept = part;
         }
         if (kept == null || anchor == null && parent(detached) == null) return;
