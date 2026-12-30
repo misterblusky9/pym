@@ -15,6 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
+import rbasamoyai.createbigcannons.effects.particles.explosions.CannonBlastWaveEffectParticleData;
 import rbasamoyai.createbigcannons.munitions.AbstractCannonProjectile;
 import rbasamoyai.createbigcannons.munitions.big_cannon.smoke_shell.SmokeEmitterEntity;
 import rbasamoyai.createbigcannons.munitions.fragment_burst.CBCProjectileBurst;
@@ -111,6 +112,15 @@ public final class FireScale {
             return new EffectScalePayload(hit.x(), hit.y(), hit.z(), scale);
         }
         return null;
+    }
+
+    public static ClientboundLevelParticlesPacket inHand(ClientboundLevelParticlesPacket packet, double scale) {
+        if (!shrunk(scale) || !(packet.getParticle() instanceof CannonBlastWaveEffectParticleData blast)) return packet;
+        return new ClientboundLevelParticlesPacket(
+                new CannonBlastWaveEffectParticleData(blast.blastRadius() / scale, blast.soundEvent(), blast.soundSource(),
+                        blast.volume(), blast.pitch(), blast.airAbsorption(), (float) (blast.power() * power(scale) / scale)),
+                packet.isOverrideLimiter(), packet.getX(), packet.getY(), packet.getZ(),
+                packet.getXDist(), packet.getYDist(), packet.getZDist(), packet.getMaxSpeed(), packet.getCount());
     }
 
     public static boolean sendParticles(

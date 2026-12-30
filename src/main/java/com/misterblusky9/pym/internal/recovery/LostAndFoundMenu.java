@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 public final class LostAndFoundMenu extends AbstractContainerMenu {
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PymMod.MOD_ID);
@@ -38,22 +39,31 @@ public final class LostAndFoundMenu extends AbstractContainerMenu {
     private final ContainerData data;
     private final @Nullable String mod;
     private final Player viewer;
+    private final Recovery.View view;
+    private @Nullable StoredSubLevels subLevels;
     private final List<LostAndFound.Entry> all = new ArrayList<>();
     private List<LostAndFound.Entry> entries = List.of();
     private String search = "";
 
     public LostAndFoundMenu(int id, Inventory inventory) {
-        this(id, inventory, null, new SimpleContainerData(2));
+        this(id, inventory, null, Recovery.View.LOST, new SimpleContainerData(2));
     }
 
-    LostAndFoundMenu(int id, Inventory inventory, @Nullable String mod) {
-        this(id, inventory, mod, new SimpleContainerData(2));
-        if (inventory.player instanceof ServerPlayer viewer) all.addAll(Recovery.lost(viewer.server, mod));
+    LostAndFoundMenu(int id, Inventory inventory, @Nullable String mod, Recovery.View view) {
+        this(id, inventory, mod, view, new SimpleContainerData(2));
+        if (inventory.player instanceof ServerPlayer viewer) {
+            if (view == Recovery.View.SUBLEVELS) {
+                subLevels = new StoredSubLevels();
+                all.addAll(subLevels.find(viewer.server));
+            } else all.addAll(Recovery.lost(viewer.server, mod, view));
+        }
         refresh(inventory.player);
     }
 
-    private LostAndFoundMenu(int id, Inventory inventory, @Nullable String mod, ContainerData data) {
+    private LostAndFoundMenu(int id, Inventory inventory, @Nullable String mod, Recovery.View view,
+                             ContainerData data) {
         super(TYPE.get(), id);
+        this.view = view;
         this.mod = mod;
         this.data = data;
         this.viewer = inventory.player;
@@ -112,7 +122,10 @@ public final class LostAndFoundMenu extends AbstractContainerMenu {
         }
         if (!(player instanceof ServerPlayer viewer)) return;
         if (type == ClickType.PICKUP || type == ClickType.QUICK_MOVE) {
-            if (!getCarried().isEmpty()) {
+            if (view == Recovery.View.SUBLEVELS) {
+                int index = row() * COLUMNS + slot;
+                if (getCarried().isEmpty() && index < entries.size()) pluck(viewer, entries.get(index), type);
+            } else if (!getCarried().isEmpty()) {
                 deposit(viewer, getCarried());
                 setCarried(ItemStack.EMPTY);
             } else {
@@ -130,10 +143,29 @@ public final class LostAndFoundMenu extends AbstractContainerMenu {
         sendAllDataToRemote();
     }
 
+    private void pluck(ServerPlayer viewer, LostAndFound.Entry entry, ClickType type) {
+        all.remove(entry);
+        subLevels.pluck(viewer, entry, item -> {
+            if (item.isEmpty()) all.addFirst(entry);
+            else {
+                all.removeIf(other -> subLevels.taken(other));
+                if (type == ClickType.PICKUP && viewer.containerMenu == this && getCarried().isEmpty()) setCarried(item);
+                else if (!viewer.getInventory().add(item)) viewer.drop(item, false);
+            }
+            if (viewer.containerMenu != this) return;
+            refresh(viewer);
+            sendAllDataToRemote();
+        });
+    }
+
+    public @Nullable LostAndFound.Stored stored(UUID subLevel) {
+        return subLevels == null ? null : subLevels.stored(subLevel);
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         Slot slot = slots.get(index);
-        if (index < WINDOW || !(player instanceof ServerPlayer viewer) || !slot.hasItem()) return ItemStack.EMPTY;
+        if (index < WINDOW || view == Recovery.View.SUBLEVELS || !(player instanceof ServerPlayer viewer) || !slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         if (!Recovery.carries(stack)) return ItemStack.EMPTY;
         deposit(viewer, stack);
@@ -145,6 +177,7 @@ public final class LostAndFoundMenu extends AbstractContainerMenu {
     private void deposit(ServerPlayer viewer, ItemStack stack) {
         LostAndFound.Entry stored = Recovery.store(viewer.serverLevel(), stack, mod);
         if (stored == null) return;
+        LastSeen.get(viewer.server).deleted(stored.tokens(), viewer.getGameProfile().getName());
         all.removeIf(entry -> !Collections.disjoint(entry.tokens(), stored.tokens()));
         all.addFirst(stored);
     }

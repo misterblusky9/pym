@@ -1,5 +1,4 @@
-# Pym 0.8.7
+# Pym 0.8.8
 
-### Create Big Cannons fix
-
-- Shrunken cannons now fire like small guns.
+- Lost & Found now says where each item was last seen.
+- Better contraption camera for glued and tiny crafts.

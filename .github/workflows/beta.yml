@@ -1,0 +1,125 @@
+name: Beta
+
+on:
+  push:
+    branches: [beta]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: chmod +x ./gradlew
+
+      - name: Work out beta version and changelog
+        id: meta
+        shell: bash
+        run: |
+          base="$(sed -n 's/^pym_mod_version=//p' gradle.properties | tr -d '\r')"
+          if [[ ! "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::pym_mod_version must be the full version this beta leads to, like 1.2.0. Found '${base}'."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${base}" >/dev/null; then
+            echo "::error::Pym ${base} is already released. Raise pym_mod_version before pushing a beta."
+            exit 1
+          fi
+          first="$(head -n 1 CHANGELOG.md | tr -d '\r')"
+          if [[ "$first" != "# "* || "$first" != *"$base"* ]]; then
+            echo "::error::The first line of CHANGELOG.md must be a '# ' title that names ${base}."
+            exit 1
+          fi
+          last="$(git tag --list "v${base}-beta.*" | sed -nE 's/^.*-beta\.([0-9]+)$/\1/p' | sort -n | tail -n 1)"
+          version="${base}-beta.$(( ${last:-0} + 1 ))"
+          name="${first#\# }"
+          name="${name/"$base"/"$version"}"
+          tail -n +2 CHANGELOG.md > build-changelog.md
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - run: ./gradlew build "-Ppym_mod_version=${{ steps.meta.outputs.version }}" --stacktrace
+
+      - name: Reserve the beta tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.meta.outputs.version }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}"
+
+      - name: Restore published Maven versions
+        shell: bash
+        run: |
+          mkdir -p build/maven-repo
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch origin gh-pages
+            git archive FETCH_HEAD | tar -x -C build/maven-repo
+          fi
+
+      - run: ./gradlew publishPymPublicationToPagesRepository "-Ppym_mod_version=${{ steps.meta.outputs.version }}" --stacktrace
+
+      - name: Prepare Pages
+        run: |
+          touch build/maven-repo/.nojekyll
+          printf '<!doctype html><title>Pym Maven Repository</title><h1>Pym Maven Repository</h1>\n' > build/maven-repo/index.html
+
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./build/maven-repo
+          keep_files: true
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./build/maven-repo
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+      - uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: UcroN4fZ
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: 1716583
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-tag: v${{ steps.meta.outputs.version }}
+          github-prerelease: true
+          modrinth-featured: false
+          modrinth-unfeature-mode: none
+          version-type: beta
+          files: build/libs/pym-${{ steps.meta.outputs.version }}.jar
+          name: ${{ steps.meta.outputs.name }}
+          version: ${{ steps.meta.outputs.version }}
+          changelog-file: build-changelog.md
+          loaders: neoforge
+          game-versions: 1.21.1
+          java: 21
+          dependencies: |
+            sable(required){modrinth:T9PomCSv}{curseforge:1312371}
+            pehkui(optional){modrinth:t5W7Jfwy}{curseforge:319596}

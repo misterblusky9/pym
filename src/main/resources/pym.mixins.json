@@ -91,7 +91,12 @@
     "sable.HostedGhostMixin",
     "sable.HostedNoSplitMixin",
     "sable.HostedBoundsMixin",
-    "sable.HostedLastPoseMixin"
+    "sable.HostedLastPoseMixin",
+    "sable.HoldingChunkMapAccessor",
+    "sable.SubLevelStorageAccessor",
+    "sable.ChunkMapAccessor",
+    "sable.StoredItemsLastSeenMixin",
+    "sable.StoredEntitiesLastSeenMixin"
   ],
   "client": [
     "client.ClientSubLevelMixin",
@@ -104,6 +109,7 @@
     "client.PortraitPoseMixin",
     "client.PortraitVisualizationMixin",
     "client.MirrorVisualizationMixin",
+    "client.MirrorNameMixin",
     "client.MirrorVanillaRenderMixin",
     "client.MirrorGlobalBlockEntityMixin",
     "client.RenderSectionGlobalsAccessor",

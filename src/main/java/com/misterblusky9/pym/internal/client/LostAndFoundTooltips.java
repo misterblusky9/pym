@@ -3,7 +3,9 @@ package com.misterblusky9.pym.internal.client;
 import com.misterblusky9.pym.internal.recovery.Recovery;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
@@ -26,6 +28,11 @@ public final class LostAndFoundTooltips {
                 .withStyle(style -> style.withItalic(false).withColor(ChatFormatting.GRAY)));
         else if (data.contains(Recovery.LAST_SEEN)) tooltip.add(at, Component.literal(LAST_SEEN.format(
                 Instant.ofEpochMilli(data.copyTag().getLong(Recovery.LAST_SEEN)))).withStyle(ChatFormatting.GREEN));
+        for (Tag line : data.getUnsafe().getList(Recovery.PLACE, Tag.TAG_STRING)) {
+            MutableComponent place = event.getContext().registries() == null ? null
+                    : Component.Serializer.fromJson(line.getAsString(), event.getContext().registries());
+            if (place != null) tooltip.add(Math.min(++at, tooltip.size()), place.withStyle(ChatFormatting.GRAY));
+        }
     }
 
     private LostAndFoundTooltips() {}

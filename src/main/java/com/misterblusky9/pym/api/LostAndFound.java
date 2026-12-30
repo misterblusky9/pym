@@ -1,8 +1,11 @@
 package com.misterblusky9.pym.api;
 
+import com.misterblusky9.pym.internal.recovery.LostAndFoundMenu;
 import com.misterblusky9.pym.internal.recovery.Recovery;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,6 +44,22 @@ public final class LostAndFound {
         }
     }
 
+    public interface Packer {
+        ItemStack icon(ServerLevel level, UUID subLevel, CompoundTag saved, double scale);
+
+        @Nullable ItemStack pack(ServerPlayer player, ServerSubLevel subLevel);
+    }
+
+    public record Stored(ServerLevel level, CompoundTag saved) {}
+
+    public static void packer(Packer packer) {
+        Recovery.packer(packer);
+    }
+
+    public static @Nullable Stored stored(ServerPlayer viewer, UUID subLevel) {
+        return viewer.containerMenu instanceof LostAndFoundMenu menu ? menu.stored(subLevel) : null;
+    }
+
     public static void register(Source source) {
         Recovery.register(source);
     }
@@ -50,7 +69,7 @@ public final class LostAndFound {
     }
 
     public static void open(ServerPlayer player, @Nullable String filter) {
-        Recovery.open(player, filter);
+        Recovery.open(player, filter, Recovery.View.LOST);
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> command(String name) {

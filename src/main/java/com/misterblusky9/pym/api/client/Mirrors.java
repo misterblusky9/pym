@@ -1,5 +1,6 @@
 package com.misterblusky9.pym.api.client;
 
+import com.misterblusky9.pym.api.Detached;
 import com.misterblusky9.pym.api.Rules;
 import com.misterblusky9.pym.internal.PlacedSubLevels;
 import com.misterblusky9.pym.internal.mixin.sable.SubLevelContainerAccessor;
@@ -77,6 +78,7 @@ public final class Mirrors {
         ClientSubLevel mirror = new ClientSubLevel(level, x + container.getOrigin().x, z + container.getOrigin().y,
                 new Pose3d());
         mirror.setUniqueId(id);
+        Detached.restoreName(plot, mirror);
         SubLevel[] slots = ((SubLevelContainerAccessor) container).pym$getSubLevels();
         int slot = container.getIndex(x, z);
         slots[slot] = mirror;
@@ -125,6 +127,16 @@ public final class Mirrors {
         mirror.setFinalized();
         if (ModList.get().isLoaded("flywheel")) FlywheelMirrorCleanup.remove(level, mirror);
         return mirror;
+    }
+
+    public static boolean rename(UUID id, @Nullable String name) {
+        boolean found = false;
+        for (ClientSubLevel mirror : OPEN) {
+            if (!id.equals(mirror.getUniqueId())) continue;
+            mirror.setName(name);
+            found = true;
+        }
+        return found;
     }
 
     private static @Nullable Map<String, Map<Integer, PalettedContainer<BlockState>>> decode(UUID id, CompoundTag chunks) {
@@ -188,6 +200,7 @@ public final class Mirrors {
             }
         }
         if (bounds == null) return false;
+        Detached.restoreName(plot, mirror);
         changes.forEach((pos, state) -> level.setServerVerifiedBlockState(pos, state, Block.UPDATE_ALL | Block.UPDATE_KNOWN_SHAPE));
         if (!bounds.equals(target.getBoundingBox())) {
             target.setBoundingBox(bounds);

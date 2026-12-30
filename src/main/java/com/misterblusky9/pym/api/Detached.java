@@ -52,6 +52,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 public final class Detached {
+    private static final String NAME = "display_name";
     private static final Set<ServerSubLevel> OPEN = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Map<ServerSubLevel, Rules> RULES = new IdentityHashMap<>();
     private static final Map<ServerSubLevel, BlockPos> ANCHORS = new IdentityHashMap<>();
@@ -260,12 +261,24 @@ public final class Detached {
         tag.put("pose", SableNBTUtils.writePose3d(new Pose3d(detached.logicalPose())));
         tag.put("world_bounds", SableNBTUtils.writeBoundingBox(detached.boundingBox()));
         if (detached.getUserDataTag() != null) tag.put("user_data", detached.getUserDataTag().copy());
+        storeName(tag, detached);
         return tag;
+    }
+
+    public static void storeName(CompoundTag tag, SubLevel subLevel) {
+        String name = subLevel.getName();
+        if (name == null) tag.remove(NAME);
+        else tag.putString(NAME, name);
+    }
+
+    public static void restoreName(CompoundTag tag, SubLevel subLevel) {
+        subLevel.setName(tag.contains(NAME, Tag.TAG_STRING) ? tag.getString(NAME) : null);
     }
 
     public static CompoundTag mirrorPlot(ServerSubLevel subLevel) {
         CompoundTag plot = subLevel.getPlot().save();
         plot.remove(PlotTickOrder.ORDER);
+        storeName(plot, subLevel);
         ServerLevel level = subLevel.getLevel();
         CompoundTag chunks = plot.getCompound("chunks");
         for (String key : chunks.getAllKeys()) {
@@ -304,6 +317,7 @@ public final class Detached {
             }
             return null;
         }
+        detached.setName(subLevel.getName());
         detached.logicalPose().set(pose);
         detached.updateLastPose();
         return detached;
@@ -358,6 +372,7 @@ public final class Detached {
         }
         ServerSubLevel back = open(level, payload.getUUID("uuid"), payload.getCompound("plot"));
         if (back == null) return null;
+        restoreName(payload, back);
         back.logicalPose().set(pose);
         back.updateLastPose();
         if (rules != null) rules(back, rules);
