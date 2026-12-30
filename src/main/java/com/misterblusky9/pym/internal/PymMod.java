@@ -12,6 +12,7 @@ import com.misterblusky9.pym.internal.compat.simurail.SimurailCompat;
 import com.misterblusky9.pym.internal.config.PymConfig;
 import com.misterblusky9.pym.internal.network.ScaleNetwork;
 import com.misterblusky9.pym.internal.recovery.LostAndFoundMenu;
+import com.misterblusky9.pym.internal.recovery.StoredSubLevels;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -30,6 +31,8 @@ public final class PymMod {
         NeoForge.EVENT_BUS.addListener(Detached::stopped);
         NeoForge.EVENT_BUS.addListener(Hosted::tick);
         NeoForge.EVENT_BUS.addListener(Hosted::stopped);
+        NeoForge.EVENT_BUS.addListener(StoredSubLevels::tick);
+        NeoForge.EVENT_BUS.addListener(StoredSubLevels::stopping);
 
         PehkuiEntityScaling.initialize();
         if (ModList.get().isLoaded("simulated")) SimulatedCompat.init();

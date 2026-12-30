@@ -2,8 +2,10 @@ package com.misterblusky9.pym.internal.compat.createbigcannons.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.internal.compat.createbigcannons.FireScale;
 import com.misterblusky9.pym.internal.network.ScaledParticlesPayload;
+import dev.ryanhcode.sable.Sable;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
@@ -42,10 +44,17 @@ public abstract class BigCannonMuzzleMixin {
     ) {
         double scale = pym$scale();
         if (FireScale.shrunk(scale) && packet instanceof ClientboundLevelParticlesPacket particles) {
+            if (pym$carries(connection.player)) particles = FireScale.inHand(particles, scale);
             original.call(connection, new ClientboundCustomPayloadPacket(new ScaledParticlesPayload(scale, particles)));
             return;
         }
         original.call(connection, packet);
+    }
+
+    @Unique
+    private boolean pym$carries(ServerPlayer player) {
+        var cannon = ((AbstractMountedCannonContraption) (Object) this).entity;
+        return cannon != null && Hosted.wornBy(Sable.HELPER.getContaining(cannon.level(), cannon.position()), player);
     }
 
     @Unique

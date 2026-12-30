@@ -66,6 +66,12 @@ public final class ScalePersistence {
         pipeline.onStatsChanged(subLevel);
     }
 
+    public static double savedScale(CompoundTag userData) {
+        CompoundTag tag = storedTag(userData);
+        double current = tag == null ? ScaleBounds.FULL : tag.getDouble(CURRENT_KEY);
+        return ScaleBounds.isValid(current) ? current : ScaleBounds.FULL;
+    }
+
     public static CompoundTag storedTag(CompoundTag userData) {
         if (userData == null) return null;
         if (userData.contains(ROOT_KEY, Tag.TAG_COMPOUND)) return userData.getCompound(ROOT_KEY);

@@ -10,6 +10,8 @@ public final class CameraSubLevelScale {
     public static double current(float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return 1.0D;
+        ClientSubLevel glued = ContraptionCamera.gluedFocus();
+        if (glued != null) return of(glued, partialTick);
         return forEntity(minecraft.cameraEntity, partialTick);
     }
 
@@ -24,7 +26,11 @@ public final class CameraSubLevelScale {
             return 1.0D;
         }
 
-        double scale = clientSubLevel.renderPose(partialTick).scale().x();
+        return of(clientSubLevel, partialTick);
+    }
+
+    public static double of(ClientSubLevel subLevel, float partialTick) {
+        double scale = subLevel.renderPose(partialTick).scale().x();
         if (!Double.isFinite(scale) || scale <= 0.0D) return 1.0D;
 
         return Math.min(scale, 1.0D);
